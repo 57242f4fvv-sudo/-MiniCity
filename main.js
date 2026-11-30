@@ -1,6 +1,7 @@
 import { initErrorHandlers } from "./js/core/error-handler.js";
 import "./js/core/state.js";
 import "./js/core/data.js";
+import "./js/core/eco.js";
 import "./js/core/camera.js";
 import "./js/world/map-terrain.js";
 import "./js/world/roads-rails.js";
