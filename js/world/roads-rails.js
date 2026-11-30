@@ -41,9 +41,9 @@ const EXTRA_ROAD_SETTINGS = {
         cost: 12,
         color: "#535864",
         curb: "#7c8392",
-        cw: false,
+        cw: true,
         marks: [
-            { f: 0, c: "rgba(226, 232, 240, 0.72)", d: [6, 6], w: 1.4 }
+            { f: 0, c: "rgba(232, 238, 245, 0.78)", d: [6, 6], w: 1.4 }
         ]
     },
     lane_3: {
@@ -52,10 +52,10 @@ const EXTRA_ROAD_SETTINGS = {
         cost: 18,
         color: "#535864",
         curb: "#7c8392",
-        cw: false,
+        cw: true,
         marks: [
-            { f: -0.34, c: "rgba(226, 232, 240, 0.70)", d: [6, 6], w: 1.3 },
-            { f:  0.34, c: "rgba(226, 232, 240, 0.70)", d: [6, 6], w: 1.3 }
+            { f: -0.34, c: "rgba(232, 238, 245, 0.74)", d: [6, 6], w: 1.3 },
+            { f:  0.34, c: "rgba(232, 238, 245, 0.74)", d: [6, 6], w: 1.3 }
         ]
     },
     lane_4: {
@@ -64,48 +64,71 @@ const EXTRA_ROAD_SETTINGS = {
         cost: 24,
         color: "#535864",
         curb: "#7c8392",
-        cw: false,
+        cw: true,
         marks: [
-            { f: -0.5, c: "rgba(226, 232, 240, 0.68)", d: [6, 6], w: 1.25 },
-            { f:  0.0, c: "rgba(241, 245, 249, 0.85)", d: [],     w: 1.5 },
-            { f:  0.5, c: "rgba(226, 232, 240, 0.68)", d: [6, 6], w: 1.25 }
+            { f: -0.5, c: "rgba(232, 238, 245, 0.72)", d: [6, 6], w: 1.25 },
+            { f:  0.0, c: "rgba(241, 245, 249, 0.88)", d: [],     w: 1.5 },
+            { f:  0.5, c: "rgba(232, 238, 245, 0.72)", d: [6, 6], w: 1.25 }
         ]
     },
     bike: {
         name: "Велодорожка",
-        width: 7,
+        width: 5,
         cost: 6,
         color: "#3b6e7c",
         curb: "#689aa8",
         cw: false,
         marks: [
-            { f: 0, c: "rgba(224, 242, 254, 0.78)", d: [5, 5], w: 1.2 }
+            { f: 0, c: "rgba(224, 242, 254, 0.78)", d: [5, 5], w: 1.1 }
+        ]
+    },
+    turn_lane: {
+        name: "Полоса съезда / поворота",
+        width: 5,
+        cost: 7,
+        color: "#535864",
+        curb: "#7c8392",
+        cw: false,
+        marks: [
+            { f: 0, c: "rgba(232, 238, 245, 0.75)", d: [5, 5], w: 1.1 }
         ]
     }
 };
+
+function sanitizeNoYellowColor(col, fallback) {
+    if (!col || typeof col !== "string") return fallback;
+    const low = col.toLowerCase();
+    if (low.includes("eab308") || low.includes("facc15") || low.includes("fde047") || low.includes("yellow")) {
+        return fallback;
+    }
+    return col;
+}
+
+function sanitizeMarksNoYellow(marks) {
+    if (!Array.isArray(marks)) return [];
+    return marks.map(m => ({
+        ...m,
+        c: sanitizeNoYellowColor(m.c, "rgba(232, 238, 245, 0.76)")
+    }));
+}
 
 function registerCustomRoads(customMap) {
     if (!customMap || typeof customMap !== "object") return;
     Object.entries(customMap).forEach(([id, cfg]) => {
         if (!id || !cfg || id === "boulevard") return;
+        const width = cfg.width || 16;
+        const hasMarks = Array.isArray(cfg.marks) && cfg.marks.length > 0;
         EXTRA_ROAD_SETTINGS[id] = {
             name: cfg.name || id,
-            width: cfg.width || 16,
+            width,
             cost: cfg.cost || 12,
-            color: cfg.color || "#535864",
-            curb: cfg.curb || "#7c8392",
-            cw: false,
-            marks: Array.isArray(cfg.marks) ? cfg.marks : []
+            color: sanitizeNoYellowColor(cfg.color, BASE_COLOR),
+            curb: sanitizeNoYellowColor(cfg.curb, BASE_CURB),
+            cw: Boolean(cfg.cw || hasMarks),
+            marks: sanitizeMarksNoYellow(cfg.marks)
         };
         if (typeof roadSettings === "object" && roadSettings) {
-            roadSettings[id] = {
-                width: EXTRA_ROAD_SETTINGS[id].width,
-                cost: EXTRA_ROAD_SETTINGS[id].cost,
-                color: EXTRA_ROAD_SETTINGS[id].color,
-                curb: EXTRA_ROAD_SETTINGS[id].curb,
-                cw: false,
-                marks: EXTRA_ROAD_SETTINGS[id].marks
-            };
+            roadSettings[id] = { ...EXTRA_ROAD_SETTINGS[id] };
         }
         if (typeof roadNames === "object" && roadNames) {
             roadNames[id] = EXTRA_ROAD_SETTINGS[id].name;
@@ -122,27 +145,36 @@ function ensureExtraRoadTypes() {
                 cost: cfg.cost,
                 color: cfg.color,
                 curb: cfg.curb,
-                cw: false,
-                marks: cfg.marks
+                cw: cfg.cw,
+                marks: sanitizeMarksNoYellow(cfg.marks)
             };
             if (typeof roadNames === "object" && roadNames) {
                 if ("boulevard" in roadNames) delete roadNames.boulevard;
                 roadNames[id] = cfg.name;
             }
         });
+        Object.keys(roadSettings).forEach(k => {
+            if (k === "boulevard") {
+                delete roadSettings[k];
+                return;
+            }
+            roadSettings[k].color = sanitizeNoYellowColor(roadSettings[k].color, BASE_COLOR);
+            roadSettings[k].curb = sanitizeNoYellowColor(roadSettings[k].curb, BASE_CURB);
+            roadSettings[k].marks = sanitizeMarksNoYellow(roadSettings[k].marks);
+        });
     }
 }
 
-// Если ведём велодорожку рядом с существующей дорогой, прижимаем точку параллельно обочине,
-// чтобы получилась отдельная полоса велодорожки прямо вдоль дороги.
-function snapBikePointAlongsideRoad(point) {
-    const bikeW = (EXTRA_ROAD_SETTINGS.bike && EXTRA_ROAD_SETTINGS.bike.width) || 7;
+// Прижимает велодорожку или полосу съезда/поворота с любой стороны (слева, справа, сверху, снизу) вдоль дороги.
+function snapSideLaneAlongsideRoad(point, laneType) {
+    const cfg = EXTRA_ROAD_SETTINGS[laneType] || EXTRA_ROAD_SETTINGS.bike;
+    const laneW = cfg.width || 5;
     let best = null;
     let bestDist = Infinity;
 
     for (const road of roads) {
         if (!road || !road.points || road.points.length < 2) continue;
-        if (road.type === "bike" || road.type === "driveway") continue;
+        if (road.type === "bike" || road.type === "turn_lane" || road.type === "driveway" || road.type === "boulevard") continue;
         const rCfg = getRoadCfg(road.type);
         const rHalf = (rCfg.width || 16) / 2;
 
@@ -160,13 +192,14 @@ function snapBikePointAlongsideRoad(point) {
             const py = a.y + t * dy;
             const d = Math.hypot(point.x - px, point.y - py);
 
-            const snapRadius = rHalf + bikeW + 18;
+            const snapRadius = rHalf + laneW + 22;
             if (d < bestDist && d <= snapRadius) {
                 const len = Math.hypot(dx, dy) || 1;
                 const nx = -dy / len;
                 const ny = dx / len;
-                const side = ((point.x - px) * nx + (point.y - py) * ny) >= 0 ? 1 : -1;
-                const laneOffset = rHalf + 2.5 + bikeW / 2;
+                const dot = (point.x - px) * nx + (point.y - py) * ny;
+                const side = Math.abs(dot) < 0.001 ? 1 : (dot > 0 ? 1 : -1);
+                const laneOffset = rHalf + 2.0 + laneW / 2;
                 bestDist = d;
                 best = {
                     x: px + nx * side * laneOffset,
@@ -178,14 +211,21 @@ function snapBikePointAlongsideRoad(point) {
     return best || point;
 }
 
+// Если пользователь начинает строить от конца существующей дороги того же типа,
+// создаём новый непрерывный шлейф разметки с независимой фазой, чтобы при достройке разметка не склеивалась.
 function startRoad(point, type) {
     ensureExtraRoadTypes();
     const resolvedType = (type && type !== "boulevard" && roadSettings && roadSettings[type])
         ? type
         : (Object.keys(roadSettings || {})[0] || "lane_2");
-    const startPt = resolvedType === "bike" ? snapBikePointAlongsideRoad(point) : point;
+    const isSideLane = resolvedType === "bike" || resolvedType === "turn_lane";
+    const startPt = isSideLane ? snapSideLaneAlongsideRoad(point, resolvedType) : point;
     roadBreak = false;
-    currentRoad = { type: resolvedType, points: [startPt] };
+    currentRoad = {
+        type: resolvedType,
+        points: [startPt],
+        markPhaseOffset: (Math.random() * 11.7) + 1.3
+    };
     roads.push(currentRoad);
     render();
 }
@@ -194,7 +234,8 @@ function isRoadSegmentDuplicate(a, b) {
     const midX = (a.x + b.x) / 2;
     const midY = (a.y + b.y) / 2;
     for (const road of roads) {
-        if (currentRoad && currentRoad.type === "bike" && road.type !== "bike") continue;
+        if (currentRoad && (currentRoad.type === "bike" || currentRoad.type === "turn_lane") &&
+            road.type !== currentRoad.type) continue;
         const pts = road.points;
         for (let i = 0; i < pts.length - 1; i++) {
             const p0 = pts[i], p1 = pts[i + 1];
@@ -213,7 +254,8 @@ function isRoadSegmentDuplicate(a, b) {
 
 function continueRoad(point) {
     if (!currentRoad) return;
-    const targetPt = currentRoad.type === "bike" ? snapBikePointAlongsideRoad(point) : point;
+    const isSideLane = currentRoad.type === "bike" || currentRoad.type === "turn_lane";
+    const targetPt = isSideLane ? snapSideLaneAlongsideRoad(point, currentRoad.type) : point;
 
     if (roadBlocked(targetPt, currentRoad.type)) {
         roadBreak = true;
@@ -263,7 +305,7 @@ function pointHitsWater(px, py, pad) {
 function roadBlocked(p, type) {
     const h = (roadSettings[type] ? roadSettings[type].width : 16) / 2;
     if (pointHitsWater(p.x, p.y, h)) return true;
-    if (type === "driveway" || type === "bike") return false;
+    if (type === "driveway" || type === "bike" || type === "turn_lane") return false;
     for (const l of lots) {
         if (p.x > l.x0 - h && p.x < l.x1 + h &&
             p.y > l.y0 - h && p.y < l.y1 + h) return true;
@@ -405,16 +447,21 @@ function continueRail(pt) {
 function getRoadCfg(type) {
     ensureExtraRoadTypes();
     if (type === "boulevard") return EXTRA_ROAD_SETTINGS.lane_2;
-    const cfg = (roadSettings && roadSettings[type]) || {};
+    const cfg = (roadSettings && roadSettings[type]) || EXTRA_ROAD_SETTINGS[type] || {};
     const isAlley = type === "lane_1" || type === "alley" || type === "driveway";
     const isBike = type === "bike";
+    const isTurnLane = type === "turn_lane";
+    const defaultW = isBike || isTurnLane ? 5 : 16;
+    const defaultCol = isBike ? BIKE_LANE_COLOR : BASE_COLOR;
+    const defaultCurb = isBike ? BIKE_LANE_CURB : BASE_CURB;
+    const marks = isAlley ? [] : sanitizeMarksNoYellow(cfg.marks);
     return {
-        width: cfg.width || (isBike ? 7 : 16),
-        cost: cfg.cost || (isBike ? 6 : 12),
-        color: isBike ? (cfg.color || "#3b6e7c") : (isAlley ? (cfg.color || "#535864") : "#535864"),
-        curb: isBike ? (cfg.curb || "#689aa8") : (isAlley ? (cfg.curb || "#7c8392") : "#7c8392"),
-        cw: false,
-        marks: isAlley ? [] : (Array.isArray(cfg.marks) ? cfg.marks : [])
+        width: cfg.width || defaultW,
+        cost: cfg.cost || 12,
+        color: isTurnLane ? BASE_COLOR : sanitizeNoYellowColor(cfg.color, defaultCol),
+        curb: isTurnLane ? BASE_CURB : sanitizeNoYellowColor(cfg.curb, defaultCurb),
+        cw: Boolean(cfg.cw || marks.length > 0),
+        marks
     };
 }
 
@@ -443,30 +490,37 @@ function samplePointAtDist(pts, dists, targetDist) {
     return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
 }
 
-function drawDashedAlongPolyline(pts, dashLen, gapLen, color, lineW) {
+// Рисуем штрихи с фиксированным шагом от начала дороги так, чтобы при достройке в конец штрихи не слипались в сплошную линию.
+function drawDashedAlongPolyline(pts, dashLen, gapLen, color, lineW, phaseShift) {
     if (!pts || pts.length < 2) return;
     const dists = getCumulativeDistances(pts);
     const total = dists[dists.length - 1];
-    if (total < dashLen * 0.6) return;
+    if (total < dashLen * 0.5) return;
     const period = Math.max(2, dashLen + gapLen);
+    const shift = ((phaseShift || 0) % period + period) % period;
 
     ctx.save();
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = sanitizeNoYellowColor(color, "rgba(232, 238, 245, 0.78)");
     ctx.lineWidth = lineW;
-    ctx.lineCap = "round";
+    ctx.lineCap = "butt";
     ctx.lineJoin = "round";
 
-    for (let start = 2; start + dashLen <= total - 2; start += period) {
-        const end = start + dashLen;
-        const p0 = samplePointAtDist(pts, dists, start);
-        const steps = Math.max(1, Math.ceil((end - start) / 3));
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        for (let s = 1; s <= steps; s++) {
-            const ps = samplePointAtDist(pts, dists, start + ((end - start) * s) / steps);
-            ctx.lineTo(ps.x, ps.y);
+    for (let k = -1; ; k++) {
+        const rawStart = k * period + shift;
+        const start = Math.max(1.5, rawStart);
+        const end = Math.min(total - 1.5, rawStart + dashLen);
+        if (start >= total - 1.5) break;
+        if (end - start >= Math.min(2.2, dashLen * 0.45)) {
+            const p0 = samplePointAtDist(pts, dists, start);
+            const steps = Math.max(1, Math.ceil((end - start) / 3));
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            for (let s = 1; s <= steps; s++) {
+                const ps = samplePointAtDist(pts, dists, start + ((end - start) * s) / steps);
+                ctx.lineTo(ps.x, ps.y);
+            }
+            ctx.stroke();
         }
-        ctx.stroke();
     }
     ctx.restore();
 }
@@ -571,12 +625,13 @@ function updateRoadCache() {
         }
         const k = dx + "," + dy;
         const arm = node.arms.get(k);
-        if (!arm || s.width > arm.w) node.arms.set(k, { dx, dy, w: s.width, cw: false });
+        const hasMarks = Array.isArray(s.marks) && s.marks.length > 0;
+        if (!arm || s.width > arm.w) node.arms.set(k, { dx, dy, w: s.width, cw: hasMarks });
         if (s.width > getRoadCfg(node.type).width) node.type = road.type;
     };
 
     activeRoads.forEach(r => {
-        if (r.type === "bike") return;
+        if (r.type === "bike" || r.type === "turn_lane") return;
         const p = r.points;
         for (let i = 0; i < p.length - 1; i++) {
             add(p[i], p[i + 1], r);
@@ -622,17 +677,19 @@ function drawRoadMarks(road) {
     const s = getRoadCfg(road.type);
     if (!Array.isArray(s.marks) || s.marks.length === 0) return;
     ctx.save();
-    ctx.lineCap = "round";
+    ctx.lineCap = "butt";
     ctx.lineJoin = "round";
+    const phase = road.markPhaseOffset || 0;
     s.marks.forEach((m, i) => {
         const linePts = c.lines[i];
         if (!linePts || linePts.length < 2) return;
         const lw = m.w || 1.3;
+        const markColor = sanitizeNoYellowColor(m.c, "rgba(232, 238, 245, 0.78)");
         const d = m.d || [];
         if (Array.isArray(d) && d.length >= 2 && d[0] > 0) {
-            drawDashedAlongPolyline(linePts, d[0], d[1], m.c, lw);
+            drawDashedAlongPolyline(linePts, d[0], d[1], markColor, lw, phase);
         } else {
-            ctx.strokeStyle = m.c;
+            ctx.strokeStyle = markColor;
             ctx.lineWidth = lw;
             ctx.setLineDash([]);
             tracePath(linePts);
@@ -642,6 +699,7 @@ function drawRoadMarks(road) {
     ctx.restore();
 }
 
+// На перекрёстках рисуем чистое примыкание полотна и пешеходный переход там, где есть разметка.
 function drawNodes() {
     ctx.save();
     roadNodes.forEach(n => {
@@ -655,6 +713,30 @@ function drawNodes() {
         ctx.beginPath();
         ctx.arc(n.x, n.y, R, 0, Math.PI * 2);
         ctx.fill();
+
+        n.arms.forEach(a => {
+            if (!a.cw) return;
+            const len = Math.hypot(a.dx, a.dy) || 1;
+            const ux = a.dx / len, uy = a.dy / len;
+            const px = -uy, py = ux;
+            const hw = Math.max(2.5, a.w / 2 - 1.5);
+            const cx = n.x + ux * (R + 3.2);
+            const cy = n.y + uy * (R + 3.2);
+            const stripes = Math.max(2, Math.min(6, Math.floor((hw * 2) / 3.4)));
+
+            ctx.strokeStyle = "rgba(241, 245, 249, 0.85)";
+            ctx.lineWidth = 1.4;
+            for (let i = 0; i < stripes; i++) {
+                const frac = stripes === 1 ? 0 : (-0.75 + (1.5 * i) / (stripes - 1));
+                const off = frac * (hw - 1.0);
+                const sx = cx + px * off;
+                const sy = cy + py * off;
+                ctx.beginPath();
+                ctx.moveTo(sx - ux * 1.6, sy - uy * 1.6);
+                ctx.lineTo(sx + ux * 1.6, sy + uy * 1.6);
+                ctx.stroke();
+            }
+        });
     });
     ctx.restore();
 }
@@ -771,7 +853,7 @@ window.EXTRA_ROAD_SETTINGS = EXTRA_ROAD_SETTINGS;
 window.registerCustomRoads = registerCustomRoads;
 window.ensureExtraRoadTypes = ensureExtraRoadTypes;
 window.getRoadCfg = getRoadCfg;
-window.snapBikePointAlongsideRoad = snapBikePointAlongsideRoad;
+window.snapSideLaneAlongsideRoad = snapSideLaneAlongsideRoad;
 window.cellsBetween = cellsBetween;
 window.startRoad = startRoad;
 window.isRoadSegmentDuplicate = isRoadSegmentDuplicate;
