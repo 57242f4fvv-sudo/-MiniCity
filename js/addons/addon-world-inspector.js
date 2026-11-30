@@ -30,8 +30,8 @@ buildWorldTerrain=function(Wd,Ht,biome,seed,wl,rl,bl){
   const main=out.filter(s=>s.kind==='water').sort((a,b)=>b.r-a.r)[0];if(!main)return out;
   const mp=[];out.filter(s=>s.kind==='water'&&Math.abs(s.r-main.r)<main.r*.9).forEach(s=>mp.push(...s.pts));
   const rr=Math.max(10,M*.034*(.55+wl*1.15)*.3),cnt=2+Math.floor(rng()*3);
-  for(let k=0;k<cnt&&mp.length>6;k++){const i=Math.floor(mp.length*(.15+rng()*.7)),p0=mp[i],p1=mp[Math.min(mp.length-1,i+2)];
-   const ang=Math.atan2(p1.y-p0.y,p1.x-p0.x)+(k%2?1:-1)*(Math.PI/2+(rng()-.5)*.8),len=M*(.18+rng()*.25),pts=[];
+  for(let k=0;k<cnt&&mp.length>6;k++){const i=Math.floor(mp.length*(.15+rng()*.7)),p0=mp[i],p1=Math.min(mp.length-1,i+2);
+   const ang=Math.atan2(mp[p1].y-p0.y,mp[p1].x-p0.x)+(k%2?1:-1)*(Math.PI/2+(rng()-.5)*.8),len=M*(.18+rng()*.25),pts=[];
    for(let j=0;j<=12;j++){const u=j/12,w=Math.sin(u*5+k*2)*M*.03*(.4+rl);pts.push({x:Math.max(0,Math.min(Wd,p0.x+Math.cos(ang)*len*u-Math.sin(ang)*w)),y:Math.max(0,Math.min(Ht,p0.y+Math.sin(ang)*len*u+Math.cos(ang)*w))})}
    for(let j=0;j<pts.length-2;j+=2){const r=rr*(1.25-j/pts.length*.7);if(bl>.05){out.push(makeTerrStroke('sand',r*(bS+.14),'#c2ab74',pts.slice(j,j+3)));out.push(makeTerrStroke('beach',r*bS,'#ccb67e',pts.slice(j,j+3)))}out.push(makeTerrStroke('water',r,'#2d6e9e',pts.slice(j,j+3)))}}
   if(rng()<.8)for(let k=0;k<2;k++){const q=mp[Math.floor(rng()*mp.length)];if(!q)continue;const a=rng()*6.28,d=M*(.09+rng()*.06),cx=q.x+Math.cos(a)*d,cy=q.y+Math.sin(a)*d,r=M*(.014+rng()*.012),pts=[];
@@ -113,10 +113,10 @@ if (clearBtn) {
     };
 }
 
-// 2. Локальная симуляция обеспеченности зданий + логистика портов и Ж/Д
+// 2. Локальная симуляция обеспеченности и уровня развития (T / TT / TTT в духе TheoTown)
 function evaluateBuildingSupply(b, bIdx, waterNet) {
     const t = buildingTypes[b.type];
-    if (!t) return { power: true, water: true, trash: true, srvCount: 3, portBoost: false, score: 1 };
+    if (!t) return { power: true, water: true, trash: true, srvCount: 3, portBoost: false, tier: 1, score: 1 };
     const cx = b.x, cy = b.y;
     let hasPower = false, hasTrash = false;
     const srvs = new Set();
@@ -133,12 +133,13 @@ function evaluateBuildingSupply(b, bIdx, waterNet) {
     const hasWater = waterNet ? waterNet.suppliedBuildings.has(bIdx) : false;
     const portBoost = ships.some(s => Math.hypot(s.x - cx, s.y - cy) <= 340);
 
-    let score = 0.45;
-    if (hasPower) score += 0.2;
-    if (hasWater) score += 0.2;
-    if (hasTrash) score += 0.1;
-    score += Math.min(0.15, srvs.size * 0.05);
-    if (portBoost && (b.cat === 'ind' || b.cat === 'com' || t.isResourceFacility)) score += 0.15;
+    // Уровень богатства/развития участка (как T / TT / TTT в TheoTown)
+    let tier = 1;
+    if (hasPower && hasWater && srvs.size >= 1) tier = 2;
+    if (hasPower && hasWater && hasTrash && (srvs.size >= 2 || portBoost)) tier = 3;
+
+    let score = 0.8 + (tier - 1) * 0.18;
+    if (portBoost && (b.cat === 'ind' || b.cat === 'com')) score += 0.15;
 
     return {
         power: hasPower,
@@ -146,45 +147,50 @@ function evaluateBuildingSupply(b, bIdx, waterNet) {
         trash: hasTrash,
         srvCount: srvs.size,
         portBoost,
-        score: Math.min(1.25, score)
+        tier,
+        score: Math.min(1.4, score)
     };
 }
 
 const _prevCityStats = cityStats;
 cityStats = function() {
     const s = _prevCityStats();
-    if (typeof calcDetailedBudget === 'function') {
-        const db = calcDetailedBudget();
-        s.tax = db.totalInc;
-        s.upkeep = db.totalExp;
-    }
+    const db = typeof calcDetailedBudget === 'function' ? calcDetailedBudget() : { totalInc: s.tax, totalExp: s.upkeep };
     const wNet = computeWaterNetwork();
     let portTradeBonus = 0;
     let suppliedCount = 0;
     let activeConsumers = 0;
+    let tierBonusInc = 0;
 
     for (let i = 0; i < buildings.length; i++) {
         const b = buildings[i];
         const t = buildingTypes[b.type];
-        if (!t || t.util || t.srv) continue;
+        if (!t || t.util || t.srv || t.isResourceFacility) continue;
         activeConsumers++;
         const sup = evaluateBuildingSupply(b, i, wNet);
         if (sup.power && sup.water) suppliedCount++;
+        if (sup.tier > 1) {
+            tierBonusInc += (sup.tier - 1) * (b.cat === 'ind' ? 14 : (b.cat === 'com' ? 10 : 6));
+        }
         if (sup.portBoost && (b.cat === 'ind' || b.cat === 'com')) {
-            portTradeBonus += b.cat === 'ind' ? 18 : 12;
+            portTradeBonus += b.cat === 'ind' ? 22 : 14;
         }
     }
 
-    // Портовые суда дают торговый бонус при наличии причалов или складов/промзоны рядом
+    // Портовые суда дают торговый бонус при наличии причалов
     const cargoShips = ships.filter(sh => sh.kind !== 'pier').length;
     const piers = ships.filter(sh => sh.kind === 'pier').length;
     if (cargoShips > 0 && piers > 0) {
-        portTradeBonus += Math.min(cargoShips, piers) * 35;
+        portTradeBonus += Math.min(cargoShips, piers) * 40;
     }
 
-    const supplyRatio = activeConsumers > 0 ? (0.75 + 0.25 * (suppliedCount / activeConsumers)) : 1;
+    const rates = window.__mcBudgetRates || { up_util: 100, up_srv: 100 };
+    const fundingEff = Math.max(0.65, Math.min(1.15, ((rates.up_util || 100) + (rates.up_srv || 100)) / 200));
+    const supplyRatio = activeConsumers > 0 ? (0.85 + 0.15 * (suppliedCount / activeConsumers)) * fundingEff : 1;
+
     return Object.assign({}, s, {
-        tax: Math.round(s.tax * supplyRatio + portTradeBonus),
+        tax: Math.round((db.totalInc + tierBonusInc) * supplyRatio + portTradeBonus),
+        upkeep: db.totalExp,
         portTradeBonus,
         suppliedCount,
         activeConsumers
@@ -312,8 +318,12 @@ function openObjectInspector(worldPt) {
             const wNet = computeWaterNetwork();
             const sup = evaluateBuildingSupply(b, i, wNet);
             const refund = Math.round((t.cost || 100) * 0.5);
+            const tierLabel = ['T (базовый)', 'TT (развитый)', 'TTT (престижный)'][sup.tier - 1] || 'T';
 
             let details = `<div class="mc-row"><div>Категория<small>${t.isResourceFacility ? 'Добыча / Переработка' : (t.util ? 'Коммунальная сеть' : (t.srv ? 'Городская служба' : (b.cat === 'res' ? 'Жилая зона' : (b.cat === 'com' ? 'Коммерция' : 'Промышленность'))))}</small></div><b>$${t.cost || 0}</b></div>`;
+            if (!t.isResourceFacility && !t.util && !t.srv) {
+                details += `<div class="mc-row"><div>Уровень участка</div><b>${tierLabel}</b></div>`;
+            }
             if (t.popCap) details += `<div class="mc-row"><div>Вместимость жилья</div><b>${t.popCap} жит.</b></div>`;
             if (t.jobsCap) details += `<div class="mc-row"><div>Рабочие места</div><b>${t.jobsCap} мест</b></div>`;
             if (t.out) details += `<div class="mc-row"><div>Мощность сети</div><b>+${t.out} ед.</b></div>`;
