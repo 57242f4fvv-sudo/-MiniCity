@@ -70,7 +70,7 @@ const _a=applySaveData;applySaveData=function(d){const r=_a(d);if(r)U=(d&&d.unlo
 $('menu').addEventListener('click',e=>{if(e.target.closest('[data-size]'))setTimeout(init,120)});
 
 const SAFE_HOLD_MS=420,DRAG_TOL_PX=9,TOAST_CD_MS=1100;
-let lastLockToast=0;
+let lastLockToast=0,holdStart=null,holdTimer=null,multiTouch=false;
 function warnLocked(msg){const now=Date.now();if(now-lastLockToast>TOAST_CD_MS){lastLockToast=now;showToast(msg||'🔒 Территория закрыта (удерживайте или выберите «Обзор»)')}}
 function isModalOpen(){return !['mcModal','saveModal','marketModal','calendarModal'].every(id=>{const el=$(id);return !el||el.classList.contains('hidden')})}
 
@@ -90,58 +90,43 @@ $('mcModal').classList.remove('hidden');
 }
 
 function sectorAt(e){const r=$('map').getBoundingClientRect();return [(e.clientX-r.left-cameraX)/zoom,(e.clientY-r.top-cameraY)/zoom]}
-const act=new Map();
-
-function clearHold(rec){if(rec&&rec.holdTimer){clearTimeout(rec.holdTimer);rec.holdTimer=null}}
-function cancelAllHolds(){for(const rec of act.values())clearHold(rec)}
+function clearHold(){if(holdTimer){clearTimeout(holdTimer);holdTimer=null}holdStart=null}
 
 $('mapWrap').addEventListener('pointerdown',e=>{
 if(!U||e.target.closest('button')||isModalOpen())return;
-if(act.size>=1){cancelAllHolds();for(const rec of act.values())rec.multi=true}
+if(pointers&&pointers.size>=2){multiTouch=true;clearHold();return}
+multiTouch=false;
 const [x,y]=sectorAt(e);
-const rec={x:e.clientX,y:e.clientY,wx:x,wy:y,t:Date.now(),multi:act.size>0,moved:false,blocked:false,holdTimer:null};
-act.set(e.pointerId,rec);
 const build=selectedTool!=='move'||e.target.id==='metroCv';
-if(build&&!rec.multi&&locked(x,y)){
-e.stopPropagation();
-e.stopImmediatePropagation();
-rec.blocked=true;
+if(build&&locked(x,y)){
 warnLocked('🔒 Закрытая территория: случайное нажатие заблокировано');
+return;
+}
+if(selectedTool==='move'&&locked(x,y)){
+holdStart={x:e.clientX,y:e.clientY,wx:x,wy:y,t:Date.now()};
+clearTimeout(holdTimer);
+holdTimer=setTimeout(()=>{if(holdStart&&!multiTouch&&selectedTool==='move'&&!isModalOpen())offer(holdStart.wx,holdStart.wy)},SAFE_HOLD_MS);
 }
 },true);
 
 $('mapWrap').addEventListener('pointermove',e=>{
-const rec=act.get(e.pointerId);
-if(!U||!rec)return;
-if(Math.hypot(e.clientX-rec.x,e.clientY-rec.y)>DRAG_TOL_PX){rec.moved=true;clearHold(rec)}
-if(rec.blocked){e.stopPropagation();e.stopImmediatePropagation();return}
-const [x,y]=sectorAt(e);
-const build=selectedTool!=='move'||e.target.id==='metroCv';
-if(build&&!rec.multi&&locked(x,y)){
-e.stopPropagation();
-e.stopImmediatePropagation();
-rec.blocked=true;
-warnLocked('🔒 Закрытая территория: действие прервано');
-}
+if(!U||!holdStart)return;
+if(Math.hypot(e.clientX-holdStart.x,e.clientY-holdStart.y)>DRAG_TOL_PX)clearHold();
 },true);
 
 window.addEventListener('pointerup',e=>{
-const rec=act.get(e.pointerId);
-clearHold(rec);
-act.delete(e.pointerId);
-if(!U||!rec||isModalOpen()||e.target.closest('button'))return;
-if(rec.blocked){e.stopPropagation();e.stopImmediatePropagation();return}
-if(!rec.multi&&!rec.moved&&selectedTool==='move'&&(Date.now()-rec.t)>=SAFE_HOLD_MS){
+if(!U)return;
+if(holdStart&&!multiTouch&&selectedTool==='move'&&!isModalOpen()&&(Date.now()-holdStart.t)>=SAFE_HOLD_MS){
 const [x,y]=sectorAt(e);
-if(locked(x,y)){e.stopPropagation();e.stopImmediatePropagation();offer(x,y)}
+if(Math.hypot(e.clientX-holdStart.x,e.clientY-holdStart.y)<=DRAG_TOL_PX&&locked(x,y)){
+offer(x,y);
 }
+}
+clearHold();
+if(!pointers||pointers.size===0)multiTouch=false;
 },true);
 
-window.addEventListener('pointercancel',e=>{
-const rec=act.get(e.pointerId);
-clearHold(rec);
-act.delete(e.pointerId);
-},true);
+window.addEventListener('pointercancel',()=>{clearHold();multiTouch=false},true);
 
 const cv=$('lockCv'),c=cv.getContext('2d');
 function draw(){const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}c.clearRect(0,0,w,h);if(!U)return;const n=N(),S=SEC*zoom,cs=cost();
