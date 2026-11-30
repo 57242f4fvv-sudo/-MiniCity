@@ -38,23 +38,32 @@ const buildingTypes = {
     panel_long: { name: "Дом-панель",     w: 84, h: 18, color: "#9ea6b3", roof: "#5f6673", shape: "rect",    detail: "windows",   popCap: 190 },
     panel_mega: { name: "Дом-лента",      w: 108, h: 20, color: "#969eab", roof: "#565d69", shape: "rect",    detail: "windows",  popCap: 250 },
     bigsq:      { name: "Жилой комплекс", w: 72, h: 24, color: "#9ea5b3", roof: "#5e6572", shape: "rect",    detail: "bays",      popCap: 220 },
+    duplex:     { name: "Дуплекс",        w: 28, h: 16, color: "#b4bac4", roof: "#757c88", shape: "rect",    detail: "terraced",  popCap: 36 },
+    courtyard:  { name: "Дом с двором",   w: 46, h: 42, color: "#a8afb9", roof: "#686f7c", shape: "U",       detail: "roofline",  popCap: 130 },
+    tower_res:  { name: "Жилая высотка",  w: 32, h: 32, color: "#9fa6b2", roof: "#5b626e", shape: "rect",    detail: "windows",   popCap: 210 },
 
     // Коммерция (com) — серо-синий оттенок
-    kiosk:    { name: "Киоск",          w: 14, h: 12, color: "#bac6d4", roof: "#6b829c", shape: "rect",    detail: "awning",    jobsCap: 4 },
-    shop:     { name: "Магазин",        w: 28, h: 20, color: "#b2c0d1", roof: "#607894", shape: "rect",    detail: "awning",    jobsCap: 14 },
-    square:   { name: "Бутик-квартал",  w: 32, h: 28, color: "#aab9cc", roof: "#576f8a", shape: "rect",    detail: "bays",      jobsCap: 18 },
-    hex:      { name: "Пассаж",         w: 38, h: 30, color: "#a3b3c7", roof: "#4e6682", shape: "rect",    detail: "skylight",  jobsCap: 26 },
-    office:   { name: "Офис-центр",     w: 44, h: 30, color: "#9badc2", roof: "#465e7a", shape: "rect",    detail: "windows",   jobsCap: 40 },
-    oct:      { name: "Бизнес-башня",   w: 38, h: 38, color: "#94a7bd", roof: "#3f5670", shape: "rect",    detail: "skylight",  jobsCap: 52 },
-    mall:     { name: "Торговый центр", w: 68, h: 44, color: "#8da1b8", roof: "#384e66", shape: "rect",    detail: "skylight",  jobsCap: 85 },
+    kiosk:       { name: "Киоск",             w: 14, h: 12, color: "#bac6d4", roof: "#6b829c", shape: "rect", detail: "awning",   jobsCap: 4 },
+    shop:        { name: "Магазин",           w: 28, h: 20, color: "#b2c0d1", roof: "#607894", shape: "rect", detail: "awning",   jobsCap: 14 },
+    square:      { name: "Бутик-квартал",     w: 32, h: 28, color: "#aab9cc", roof: "#576f8a", shape: "rect", detail: "bays",     jobsCap: 18 },
+    hex:         { name: "Пассаж",            w: 38, h: 30, color: "#a3b3c7", roof: "#4e6682", shape: "rect", detail: "skylight", jobsCap: 26 },
+    office:      { name: "Офис-центр",        w: 44, h: 30, color: "#9badc2", roof: "#465e7a", shape: "rect", detail: "windows",  jobsCap: 40 },
+    oct:         { name: "Бизнес-башня",      w: 38, h: 38, color: "#94a7bd", roof: "#3f5670", shape: "rect", detail: "skylight", jobsCap: 52 },
+    mall:        { name: "Торговый центр",    w: 68, h: 44, color: "#8da1b8", roof: "#384e66", shape: "rect", detail: "skylight", jobsCap: 85 },
+    cafe:        { name: "Кафе / пекарня",    w: 20, h: 16, color: "#b6c4d4", roof: "#647c96", shape: "rect", detail: "awning",   jobsCap: 8 },
+    market_hall: { name: "Рыночный павильон", w: 48, h: 32, color: "#a6b5c8", roof: "#526a85", shape: "pill", detail: "skylight", jobsCap: 34 },
+    expo_com:    { name: "Деловой квартал",   w: 76, h: 52, color: "#8fa2b8", roof: "#3b5169", shape: "rect", detail: "windows",  jobsCap: 110 },
 
     // Промышленность (ind) — серо-жёлтый оттенок + крупные индустриальные объекты
-    workshop: { name: "Мастерская",       w: 22, h: 18, color: "#cfcab0", roof: "#968d64", shape: "rect",    detail: "skylight",  jobsCap: 9 },
-    warehouse:{ name: "Склад",            w: 44, h: 28, color: "#c4bfa3", roof: "#857c54", shape: "rect",    detail: "bays",      jobsCap: 22 },
-    cech:     { name: "Сборочный цех",    w: 54, h: 38, color: "#beb99c", roof: "#7c734c", shape: "rect",    detail: "skylight",  jobsCap: 36 },
-    factory:  { name: "Завод",            w: 68, h: 44, color: "#b8b395", roof: "#736a44", shape: "rect",    detail: "chimney",   jobsCap: 54 },
-    complex:  { name: "Промкомбинат",     w: 84, h: 54, color: "#b3ad8e", roof: "#6b623d", shape: "rect",    detail: "chimney",   jobsCap: 88 },
-    gigaplant:{ name: "Гигафабрика",      w: 124, h: 76, color: "#a39c79", roof: "#524b2b", shape: "rect",    detail: "gigaplant", jobsCap: 240 },
+    workshop:      { name: "Мастерская",        w: 22, h: 18, color: "#cfcab0", roof: "#968d64", shape: "rect", detail: "skylight",  jobsCap: 9 },
+    warehouse:     { name: "Склад",             w: 44, h: 28, color: "#c4bfa3", roof: "#857c54", shape: "rect", detail: "bays",      jobsCap: 22 },
+    cech:          { name: "Сборочный цех",     w: 54, h: 38, color: "#beb99c", roof: "#7c734c", shape: "rect", detail: "skylight",  jobsCap: 36 },
+    factory:       { name: "Завод",             w: 68, h: 44, color: "#b8b395", roof: "#736a44", shape: "rect", detail: "chimney",   jobsCap: 54 },
+    complex:       { name: "Промкомбинат",      w: 84, h: 54, color: "#b3ad8e", roof: "#6b623d", shape: "rect", detail: "chimney",   jobsCap: 88 },
+    gigaplant:     { name: "Гигафабрика",       w: 124, h: 76, color: "#a39c79", roof: "#524b2b", shape: "rect", detail: "gigaplant", jobsCap: 240 },
+    foundry:       { name: "Литейный цех",      w: 58, h: 42, color: "#bcb697", roof: "#786f47", shape: "rect", detail: "chimney",   jobsCap: 46 },
+    chem_plant:    { name: "Химзавод",          w: 78, h: 50, color: "#b5af8e", roof: "#6c633c", shape: "hex",  detail: "chimney",   jobsCap: 76 },
+    logistics_hub: { name: "Логистический хаб", w: 96, h: 64, color: "#aba482", roof: "#5e5633", shape: "rect", detail: "bays",      jobsCap: 135 },
 
     // Коммуналка (util)
     pow_s: { name: "Генератор",        w: 16, h: 14, color: "#dbd1a7", roof: "#b3861b", util: "power", shape: "diamond", out: 120,  cost: 350,  upkeep: 6 },
@@ -94,9 +103,11 @@ Object.entries(RESOURCE_BUILDINGS).forEach(([id, cfg]) => {
 Object.entries({
     shed: "res", hut: "res", house: "res", villa: "res", round: "res",
     lshape: "res", block: "res", panel_long: "res", panel_mega: "res", bigsq: "res",
+    duplex: "res", courtyard: "res", tower_res: "res",
     kiosk: "com", shop: "com", square: "com", hex: "com", office: "com", oct: "com", mall: "com",
+    cafe: "com", market_hall: "com", expo_com: "com",
     workshop: "ind", warehouse: "ind", cech: "ind", factory: "ind", complex: "ind",
-    gigaplant: "ind"
+    gigaplant: "ind", foundry: "ind", chem_plant: "ind", logistics_hub: "ind"
 }).forEach(([k, c]) => {
     buildingTypes[k].cat = c;
     const area = buildingTypes[k].w * buildingTypes[k].h;
