@@ -1,6 +1,5 @@
 // ======================================
-// ES-модуль дополнений 2: метро, слои Ж/Д/метро/шума, уровни зданий,
-// сводка, открываемые сектора 128x128 и защита от случайных нажатий.
+// ES-модуль дополнений 2: метро, слои Ж/Д/метро/шума, уровни зданий и сводка.
 // ======================================
 
 (function(){
@@ -57,84 +56,4 @@ else if(activeFilter.startsWith('srv_')){const k=activeFilter.slice(4),n={med:'�
 else{R.push(['Жителей: '+s.pop,'#eceef2'],['Раб. мест: '+s.jobs,'#e2c778'],['Ср. уровень: '+X.avg.toFixed(1),'#ffd23f']);const bad=nm.filter((n,i)=>s.have[i]<s.need[i]);if(bad.length)R.push(['⚠ '+bad.join(', '),'#e07a7a'])}
 R=R.filter(r=>r[0]);const W=206,H=R.length*17+26;ctx.save();ctx.fillStyle='rgba(18,19,23,.84)';ctx.strokeStyle='rgba(110,118,132,.45)';ctx.beginPath();ctx.roundRect?ctx.roundRect(8,8,W,H,10):ctx.rect(8,8,W,H);ctx.fill();ctx.stroke();ctx.textBaseline='middle';ctx.font='800 9.5px sans-serif';ctx.fillStyle='#7e8594';
 ctx.fillText(L==='rail'?'ЖЕЛЕЗНАЯ ДОРОГА':L==='metro'?'МЕТРО':activeFilter==='none'?'СВОДКА':'СЛОЙ',20,21);ctx.font='600 12px sans-serif';R.forEach((r,i)=>{ctx.fillStyle=r[1];ctx.fillText(r[0],20,38+i*17)});ctx.restore()};
-})();
-
-(function(){
-const $=id=>document.getElementById(id),SEC=128*CELL,BASE=200000;let U=null;
-const key=(a,b)=>a+','+b,N=()=>Math.ceil(mapWidth*CELL/SEC);
-const cost=()=>Math.round(BASE*Math.pow(1.1,Math.max(0,(U?U.size:1)-1)));
-const locked=(x,y)=>{if(!U)return false;const a=Math.floor(x/SEC),b=Math.floor(y/SEC);return a<0||b<0||a>=N()||b>=N()||!U.has(key(a,b))};
-function init(){if(mapWidth<=128){U=null;return}const m=Math.floor(N()/2);U=new Set([key(m,m)]);zoom=Math.max(minZoom,.5);cameraX=$('map').clientWidth/2-(m+.5)*SEC*zoom;cameraY=$('map').clientHeight/2-(m+.5)*SEC*zoom;render()}
-const _g=getSaveData;getSaveData=function(){const d=_g();if(U)d.unlock=[...U];return d};
-const _a=applySaveData;applySaveData=function(d){const r=_a(d);if(r)U=(d&&d.unlock&&mapWidth>128)?new Set(d.unlock):null;return r};
-$('menu').addEventListener('click',e=>{if(e.target.closest('[data-size]'))setTimeout(init,120)});
-
-const SAFE_HOLD_MS=420,DRAG_TOL_PX=9,TOAST_CD_MS=1100;
-let lastLockToast=0,holdStart=null,holdTimer=null,multiTouch=false;
-function warnLocked(msg){const now=Date.now();if(now-lastLockToast>TOAST_CD_MS){lastLockToast=now;showToast(msg||'🔒 Территория закрыта (удерживайте или выберите «Обзор»)')}}
-function isModalOpen(){return !['mcModal','saveModal','marketModal','calendarModal'].every(id=>{const el=$(id);return !el||el.classList.contains('hidden')})}
-
-function offer(x,y){
-if(!U||isModalOpen())return;
-const a=Math.floor(x/SEC),b=Math.floor(y/SEC);
-if(a<0||b<0||a>=N()||b>=N())return;
-const c=cost(),adj=[[1,0],[-1,0],[0,1],[0,-1]].some(([i,j])=>U.has(key(a+i,b+j)));
-$('mcTitle').textContent='🔒 Закрытый сектор '+(a+1)+':'+(b+1);
-$('mcBody').innerHTML='<div class="mc-row"><div>Сектор 128×128 блоков<small>Следующий дороже на 10%</small></div><b style="color:#ffd966">$'+c.toLocaleString('ru-RU')+'</b></div>'+(adj?'':'<div class="mc-row">Открывать можно только соседние с уже открытыми секторами</div>');
-$('mcFoot').innerHTML='';
-const bt=document.createElement('button');bt.textContent='Открыть';bt.style.flex=1;bt.disabled=!adj||budget<c;
-bt.onclick=()=>{if(budget<c||!adj)return;budget-=c;U.add(key(a,b));updateSimBar();$('mcModal').classList.add('hidden');showToast('Сектор открыт −$'+c.toLocaleString('ru-RU'))};
-if(adj&&budget<c)bt.textContent='Нужно $'+c.toLocaleString('ru-RU');
-$('mcFoot').appendChild(bt);
-$('mcModal').classList.remove('hidden');
-}
-
-function sectorAt(e){const r=$('map').getBoundingClientRect();return [(e.clientX-r.left-cameraX)/zoom,(e.clientY-r.top-cameraY)/zoom]}
-function clearHold(){if(holdTimer){clearTimeout(holdTimer);holdTimer=null}holdStart=null}
-
-$('mapWrap').addEventListener('pointerdown',e=>{
-if(!U||e.target.closest('button')||isModalOpen())return;
-if(pointers&&pointers.size>=2){multiTouch=true;clearHold();return}
-multiTouch=false;
-const [x,y]=sectorAt(e);
-const build=selectedTool!=='move'||e.target.id==='metroCv';
-if(build&&locked(x,y)){
-warnLocked('🔒 Закрытая территория: случайное нажатие заблокировано');
-return;
-}
-if(selectedTool==='move'&&locked(x,y)){
-holdStart={x:e.clientX,y:e.clientY,wx:x,wy:y,t:Date.now()};
-clearTimeout(holdTimer);
-holdTimer=setTimeout(()=>{if(holdStart&&!multiTouch&&selectedTool==='move'&&!isModalOpen())offer(holdStart.wx,holdStart.wy)},SAFE_HOLD_MS);
-}
-},true);
-
-$('mapWrap').addEventListener('pointermove',e=>{
-if(!U||!holdStart)return;
-if(Math.hypot(e.clientX-holdStart.x,e.clientY-holdStart.y)>DRAG_TOL_PX)clearHold();
-},true);
-
-window.addEventListener('pointerup',e=>{
-if(!U)return;
-if(holdStart&&!multiTouch&&selectedTool==='move'&&!isModalOpen()&&(Date.now()-holdStart.t)>=SAFE_HOLD_MS){
-const [x,y]=sectorAt(e);
-if(Math.hypot(e.clientX-holdStart.x,e.clientY-holdStart.y)<=DRAG_TOL_PX&&locked(x,y)){
-offer(x,y);
-}
-}
-clearHold();
-if(!pointers||pointers.size===0)multiTouch=false;
-},true);
-
-window.addEventListener('pointercancel',()=>{clearHold();multiTouch=false},true);
-
-const cv=$('lockCv'),c=cv.getContext('2d');
-function draw(){const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}c.clearRect(0,0,w,h);if(!U)return;const n=N(),S=SEC*zoom,cs=cost();
-c.textAlign='center';c.textBaseline='middle';
-for(let a=Math.max(0,Math.floor(-cameraX/S));a<n&&a*S+cameraX<w;a++)for(let b=Math.max(0,Math.floor(-cameraY/S));b<n&&b*S+cameraY<h;b++){const x=a*S+cameraX,y=b*S+cameraY;
-if(U.has(key(a,b)))continue;
-c.fillStyle='rgba(10,12,18,.62)';c.fillRect(x,y,S,S);c.strokeStyle='rgba(200,205,215,.5)';c.lineWidth=2;c.setLineDash([10,8]);c.strokeRect(x,y,S,S);c.setLineDash([]);
-const x0=Math.max(x,0),x1=Math.min(x+S,w),y0=Math.max(y,0),y1=Math.min(y+S,h),cx=(x0+x1)/2,cy=(y0+y1)/2;if(x1-x0<70||y1-y0<50)continue;
-c.fillStyle='#fff';c.font='28px sans-serif';c.fillText('🔒',cx,cy-14);c.font='700 13px sans-serif';c.fillStyle='#ffd966';c.fillText('$'+cs.toLocaleString('ru-RU'),cx,cy+12);c.font='600 10px sans-serif';c.fillStyle='rgba(226,232,240,.8)';c.fillText('удерживай в «Обзоре»',cx,cy+29)}}
-setInterval(draw,120);
 })();
