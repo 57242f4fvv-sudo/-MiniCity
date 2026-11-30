@@ -1,5 +1,5 @@
 // ======================================
-// ЕДИНАЯ ЭКОНОМИКА ЗДАНИЙ.
+// ЕДИНАЯ ЭКОНОМИКА ЗДАНИЙ И ГОРОДА.
 // Здание описывает свою экономику блоком `eco` прямо в data.js, всё остальное (статистика, бюджет,
 // меню, инспектор) читает только его. Менять формулы при добавлении здания НЕ нужно.
 //
@@ -24,7 +24,7 @@
 // Если указываешь needs / gives / cover / upkeep / income — они берутся ровно такими, без скрытых надбавок.
 // Коммунальные: util: "power" | "water" | "trash" + eco.gives: { power: 360 }.
 // Службы:       srv: "med" | "fire" | "police" + eco.cover: { med: 480 }.
-// Добыча и НПЗ (isResourceFacility) этим модулем НЕ меняются — у них своя механика в state.js.
+// Добыча и НПЗ (isResourceFacility) этим модулем НЕ меняются — у них своя механика в economy.js.
 // ======================================
 
 const NEED_KEYS = ["power", "water", "trash", "comfort"];
@@ -103,6 +103,7 @@ function resolveEco(t) {
 // Один раз при загрузке: достраивает eco у каждого здания и синхронизирует старые поля
 // (cost, upkeep, popCap, jobsCap, out, cov), которые читают меню и инспектор.
 function normalizeBuildingTypes() {
+    if (!window.buildingTypes) return;
     Object.values(window.buildingTypes).forEach(t => {
         if (t.isResourceFacility) return;
         const e = resolveEco(t);
@@ -116,35 +117,133 @@ function normalizeBuildingTypes() {
     });
 }
 
-// Суммарные базовые цифры города (до ползунков налогов и финансирования).
+// Единый расчёт локального снабжения и уровня развития участка (T1 / T2 / T3).
+// Используется и в статистике города, и в инспекторе зданий — исключает рассинхрон.
+function evaluateBuildingSupply(b, bIdx, waterNet, activeRailStations, metroStations) {
+    const t = buildingTypes[b.type];
+    if (!t) return { power: true, water: true, trash: true, srvCount: 3, portBoost: false, transitBoost: false, tier: 1 };
+    const cx = b.x + (t.w || 0) / 2;
+    const cy = b.y + (t.h || 0) / 2;
+    let hasPower = false, hasTrash = false;
+    const srvs = new Set();
+
+    for (const o of buildings) {
+        const ot = buildingTypes[o.type];
+        if (!ot) continue;
+        const ox = o.x + (ot.w || 0) / 2;
+        const oy = o.y + (ot.h || 0) / 2;
+        const d = Math.hypot(ox - cx, oy - cy);
+        if (ot.util === "power" && d <= (ot.out ? Math.max(220, ot.out * 0.65) : 260)) hasPower = true;
+        if (ot.util === "trash" && d <= (ot.out ? Math.max(220, ot.out * 0.65) : 260)) hasTrash = true;
+        if (ot.srv && d <= (ot.radius || 220)) srvs.add(ot.srv);
+    }
+
+    const hasWater = waterNet ? waterNet.suppliedBuildings.has(bIdx) : false;
+    const portBoost = (typeof ships !== "undefined" && Array.isArray(ships))
+        ? ships.some(s => Math.hypot(s.x - cx, s.y - cy) <= 340)
+        : false;
+    const hasMetro = Array.isArray(metroStations) && metroStations.some(p => Math.hypot(p.x - cx, p.y - cy) < 200);
+    const hasPaxRail = Array.isArray(activeRailStations) && activeRailStations.some(q => q.k === "pax" && q.ok && Math.hypot(q.x - cx, q.y - cy) < 260);
+    const transitBoost = hasMetro || hasPaxRail;
+
+    // Уровень развития участка (T1 = 1, T2 = 2, T3 = 3)
+    let tier = 1;
+    if (hasPower && hasWater && (srvs.size >= 1 || transitBoost)) tier = 2;
+    if (hasPower && hasWater && hasTrash && (srvs.size >= 2 || (srvs.size >= 1 && (transitBoost || portBoost)))) tier = 3;
+
+    return {
+        power: hasPower,
+        water: hasWater,
+        trash: hasTrash,
+        srvCount: srvs.size,
+        portBoost,
+        transitBoost,
+        tier
+    };
+}
+
+// Суммарные базовые цифры города (до ставок налогов, финансирования и глобальных бонусов).
 function computeEconomyTotals() {
     const T = {
         pop: 0, jobs: 0, need: [0, 0, 0, 0], have: [0, 0, 0, 0],
         srvHave: { med: 0, fire: 0, police: 0 },
         inc: { res: 0, com: 0, ind: 0, tr: 0 },
-        exp: { road: 0, util: 0, srv: 0, tr: 0, res: 0, park: 0 }
+        exp: { road: 0, util: 0, srv: 0, tr: 0, res: 0, park: 0 },
+        tierMap: new Map(),
+        avgTier: 1,
+        suppliedCount: 0,
+        activeConsumers: 0
     };
 
-    for (const b of buildings) {
+    const wNet = typeof computeWaterNetwork === "function" ? computeWaterNetwork() : null;
+    const transit = (typeof window.__mcGetTransitMetrics === "function")
+        ? window.__mcGetTransitMetrics()
+        : { railStations: [], metroStations: [], railTaxBonus: 0, metroTaxBonus: 0, railUpkeep: 0, metroUpkeep: 0 };
+
+    let consumerCount = 0;
+    let tierSum = 0;
+
+    for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
         const t = buildingTypes[b.type];
         if (!t) continue;
         if (t.isResourceFacility) {
-            // Добыча и НПЗ: прежняя механика (расход + нагрузка на свет и мусор), ничего не меняем.
             T.need[0] += 12;
             T.need[2] += 8;
             T.exp.res += t.upkeep || 1;
             continue;
         }
         const e = t.eco || resolveEco(t);
-        T.pop += e.pop || 0;
+        const cat = b.cat || "res";
+        const isConsumer = !t.util && !t.srv && !t.railStation && cat !== "park";
+
+        let tier = 1;
+        let sup = null;
+        if (isConsumer) {
+            sup = evaluateBuildingSupply(b, i, wNet, transit.railStations, transit.metroStations);
+            tier = sup.tier;
+            T.tierMap.set(b, tier);
+            consumerCount++;
+            tierSum += tier;
+            T.activeConsumers++;
+            if (sup.power && sup.water) T.suppliedCount++;
+        }
+
+        // Бонус уровня участка: +15% к населению (для жилья) и +20% к базовому доходу за каждый уровень выше 1
+        const popMult = (isConsumer && cat === "res" && tier > 1) ? (1 + 0.15 * (tier - 1)) : 1;
+        const incMult = (isConsumer && tier > 1) ? (1 + 0.20 * (tier - 1)) : 1;
+
+        T.pop += Math.round((e.pop || 0) * popMult);
         T.jobs += e.jobs || 0;
-        NEED_KEYS.forEach((k, i) => {
-            T.need[i] += e.needs[k] || 0;
-            T.have[i] += e.gives[k] || 0;
+        NEED_KEYS.forEach((k, idx) => {
+            T.need[idx] += e.needs[k] || 0;
+            T.have[idx] += e.gives[k] || 0;
         });
         SRV_KEYS.forEach(k => { T.srvHave[k] += e.cover[k] || 0; });
-        if (e.income && e.taxGroup && T.inc[e.taxGroup] !== undefined) T.inc[e.taxGroup] += e.income;
+
+        if (e.income && e.taxGroup && T.inc[e.taxGroup] !== undefined) {
+            let bInc = e.income * incMult;
+            // Прибрежный бонус от порта/судов для коммерции и промышленности
+            if (sup && sup.portBoost && (cat === "ind" || cat === "com")) {
+                bInc += cat === "ind" ? 18 : 12;
+            }
+            T.inc[e.taxGroup] += bInc;
+        }
         T.exp[T.exp[e.expGroup] !== undefined ? e.expGroup : "park"] += e.upkeep || 0;
+    }
+
+    T.avgTier = consumerCount ? (tierSum / consumerCount) : 1;
+
+    // Транспортные доходы и расходы (Ж/Д, метро, порт) в единую группу `tr`
+    T.inc.tr += (transit.railTaxBonus || 0) + (transit.metroTaxBonus || 0);
+    T.exp.tr += (transit.railUpkeep || 0) + (transit.metroUpkeep || 0);
+
+    if (typeof ships !== "undefined" && Array.isArray(ships)) {
+        const cargoShips = ships.filter(sh => sh.kind !== "pier").length;
+        const piers = ships.filter(sh => sh.kind === "pier").length;
+        if (cargoShips > 0 && piers > 0) {
+            T.inc.tr += Math.min(cargoShips, piers) * 40;
+        }
     }
 
     roads.forEach(r => {
@@ -168,5 +267,6 @@ normalizeBuildingTypes();
 
 window.resolveEco = resolveEco;
 window.normalizeBuildingTypes = normalizeBuildingTypes;
+window.evaluateBuildingSupply = evaluateBuildingSupply;
 window.computeEconomyTotals = computeEconomyTotals;
-export { resolveEco, normalizeBuildingTypes, computeEconomyTotals };
+export { resolveEco, normalizeBuildingTypes, evaluateBuildingSupply, computeEconomyTotals };
