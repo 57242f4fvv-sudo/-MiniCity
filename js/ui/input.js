@@ -2,9 +2,23 @@
 // Управление: касания, жесты, перетаскивание, горячие клавиши.
 // ======================================
 
-// ======================================
-// 11. НАЧАЛО ДЕЙСТВИЯ
-// ======================================
+const DRAG_THRESHOLD_PX = 12;
+const MIN_PINCH_DIST_PX = 8;
+const MAX_GESTURE_ZOOM = 3;
+
+let pointerStartScreen = null;
+let pointerDragged = false;
+let gestureMode = "none"; // "none" | "pan" | "pinch" | "tool"
+let pendingToolEvent = null;
+
+canvas.style.touchAction = "none";
+
+function getSafeMinGestureZoom() {
+    if (typeof minZoom === "number" && Number.isFinite(minZoom) && minZoom > 0) {
+        return Math.max(0.35, minZoom);
+    }
+    return 0.35;
+}
 
 function getPinchData() {
     const pts = Array.from(pointers.values());
@@ -19,60 +33,70 @@ function getPinchData() {
     };
 }
 
+function cancelActiveToolState() {
+    drawing = false;
+    erasing = false;
+    placing = false;
+    parking = false;
+    drawingRail = false;
+    drawingPipe = false;
+    lotStart = null;
+    lotGhost = null;
+    oreZoneStart = null;
+    oreZoneGhost = null;
+    currentTerr = null;
+    window.__pendingPortWorld = null;
+    ghost = null;
+    lastCell = null;
+    lastErase = null;
+    pendingToolEvent = null;
+
+    if (typeof syncQuickRotate === "function") syncQuickRotate();
+    if (typeof finishPark === "function") finishPark();
+
+    if (typeof currentRoad !== "undefined" && currentRoad && currentRoad.points.length <= 1) {
+        const index = roads.indexOf(currentRoad);
+        if (index !== -1) roads.splice(index, 1);
+    }
+    if (typeof finishRoad === "function") finishRoad();
+
+    if (typeof currentPipe !== "undefined" && currentPipe && currentPipe.points.length < 2) {
+        const idx = pipes.indexOf(currentPipe);
+        if (idx !== -1) pipes.splice(idx, 1);
+    }
+    currentPipe = null;
+
+    if (typeof currentRail !== "undefined" && currentRail && currentRail.points.length < 2) {
+        const idx = rails.indexOf(currentRail);
+        if (idx !== -1) rails.splice(idx, 1);
+    }
+    currentRail = null;
+}
+
 function startPinch() {
     const data = getPinchData();
+    if (!Number.isFinite(data.distance) || data.distance < MIN_PINCH_DIST_PX) return;
+
+    cancelActiveToolState();
 
     pinchStartDistance = data.distance;
-    pinchStartZoom = zoom;
+    pinchStartZoom = (Number.isFinite(zoom) && zoom > 0) ? zoom : 1;
 
     const world = screenToWorld(data.x, data.y);
     pinchWorldX = world.x;
     pinchWorldY = world.y;
 
     multiTouchGesture = true;
-    drawing = false;
-    erasing = false;
-    placing = false;
-    syncQuickRotate();
-    ghost = null;
-    lotStart = null;
-    lotGhost = null;
-    currentTerr = null;
-    finishPark();
+    gestureMode = "pinch";
+    pointerDragged = true;
 
-    if (currentRoad && currentRoad.points.length <= 1) {
-        const index = roads.indexOf(currentRoad);
-        if (index !== -1) roads.splice(index, 1);
-    }
-
-    finishRoad();
-    lastCell = null;
-    render();
+    if (typeof render === "function") render();
 }
 
-let pointerStartScreen = null;
-let pointerDragged = false;
-
-canvas.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 1) {
-        pointerStartScreen = { x: e.clientX, y: e.clientY };
-        pointerDragged = false;
-    }
-
-    if (pointers.size >= 2) {
-        pointerDragged = true;
-        startPinch();
-        return;
-    }
-
-    if (multiTouchGesture || selectedTool === "move") return;
-
+function beginToolActionAt(e) {
     const { x, y } = localXY(e);
     hoverWorld = screenToWorld(x, y);
+    gestureMode = "tool";
 
     if (selectedTool === "intersection") {
         placeIntersection(hoverWorld);
@@ -189,6 +213,47 @@ canvas.addEventListener("pointerdown", e => {
     drawing = true;
     lastCell = cell;
     startRoad(cPt, selectedRoad);
+}
+
+// ======================================
+// 11. НАЧАЛО ДЕЙСТВИЯ
+// ======================================
+
+canvas.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    try {
+        canvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
+
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 1) {
+        pointerStartScreen = { x: e.clientX, y: e.clientY };
+        pointerDragged = false;
+        multiTouchGesture = false;
+
+        if (selectedTool === "move") {
+            gestureMode = "pan";
+            pendingToolEvent = null;
+            return;
+        }
+
+        // Для других инструментов сначала ждём: будет это свайп карты или осознанное нажатие/протяжка
+        gestureMode = "none";
+        pendingToolEvent = {
+            pointerId: e.pointerId,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            button: e.button,
+            buttons: e.buttons
+        };
+        return;
+    }
+
+    if (pointers.size >= 2) {
+        pendingToolEvent = null;
+        startPinch();
+    }
 });
 
 // ======================================
@@ -207,30 +272,42 @@ canvas.addEventListener("pointermove", e => {
     const previous = pointers.get(e.pointerId);
     const dx = e.clientX - previous.x;
     const dy = e.clientY - previous.y;
-    if (pointerStartScreen && Math.hypot(e.clientX - pointerStartScreen.x, e.clientY - pointerStartScreen.y) > 9) {
+
+    if (pointerStartScreen && Math.hypot(e.clientX - pointerStartScreen.x, e.clientY - pointerStartScreen.y) > DRAG_THRESHOLD_PX) {
         pointerDragged = true;
     }
 
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.size > 1) {
-        if (pinchStartDistance <= 0) return;
+        if (!pinchStartDistance || pinchStartDistance < MIN_PINCH_DIST_PX) return;
 
         const d = getPinchData();
+        if (!Number.isFinite(d.distance) || d.distance < MIN_PINCH_DIST_PX) return;
 
-        zoom = Math.max(minZoom, Math.min(3,
-            pinchStartZoom * d.distance / pinchStartDistance));
+        const low = getSafeMinGestureZoom();
+        zoom = Math.max(low, Math.min(MAX_GESTURE_ZOOM,
+            pinchStartZoom * (d.distance / pinchStartDistance)));
 
         cameraX = d.x - pinchWorldX * zoom;
         cameraY = d.y - pinchWorldY * zoom;
+
+        if (typeof clampCamera === "function") clampCamera();
 
         render();
         return;
     }
 
-    if (selectedTool === "move") {
+    // Если сдвиг превысил порог и инструмент не был активирован — двигаем карту свайпом
+    if (gestureMode === "none" && pointerDragged) {
+        pendingToolEvent = null;
+        gestureMode = "pan";
+    }
+
+    if (gestureMode === "pan" || selectedTool === "move") {
         cameraX += dx;
         cameraY += dy;
+        if (typeof clampCamera === "function") clampCamera();
         render();
         return;
     }
@@ -335,7 +412,41 @@ canvas.addEventListener("pointermove", e => {
 // ======================================
 
 function stopDrawing(e) {
+    // Если был короткий тап без свайпа и инструмент ещё не запускался — запускаем действие на отпускании/касании
+    if (gestureMode === "none" && pendingToolEvent && !pointerDragged && e.type === "pointerup") {
+        const src = pendingToolEvent;
+        pendingToolEvent = null;
+        beginToolActionAt({
+            clientX: src.clientX,
+            clientY: src.clientY,
+            pointerId: src.pointerId,
+            button: src.button,
+            buttons: src.buttons
+        });
+    } else {
+        pendingToolEvent = null;
+    }
+
     pointers.delete(e.pointerId);
+
+    if (pointers.size === 1) {
+        const remaining = Array.from(pointers.values())[0];
+        if (remaining) {
+            pointerStartScreen = { x: remaining.x, y: remaining.y };
+            pointerDragged = false;
+            gestureMode = "pan";
+            const rect = canvas.getBoundingClientRect();
+            const rx = remaining.x - rect.left;
+            const ry = remaining.y - rect.top;
+            const w = screenToWorld(rx, ry);
+            pinchStartDistance = 0;
+            pinchStartZoom = zoom;
+            pinchWorldX = w.x;
+            pinchWorldY = w.y;
+        }
+        multiTouchGesture = false;
+        return;
+    }
 
     if (pointers.size === 0) {
         if (window.__pendingPortWorld) {
@@ -444,6 +555,7 @@ function stopDrawing(e) {
         erasing = false;
         lastErase = null;
         multiTouchGesture = false;
+        gestureMode = "none";
         pointerStartScreen = null;
         pointerDragged = false;
         finishRoad();
