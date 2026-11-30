@@ -354,40 +354,37 @@ button svg {
     pointer-events: none;
 }
 
-/* Шкалы спроса (жильё / коммерция / промзона) */
-#demandBox,
+/* Левый нижний график убран; перенесённый блок стоит слева снизу и уменьшен */
+#demandBox {
+    display: none !important;
+}
+
 #demandBox2 {
     position: absolute;
+    left: 8px;
+    right: auto;
+    bottom: calc(46px + var(--safe-bottom));
     z-index: 10;
     display: flex;
     align-items: flex-end;
-    gap: 6px;
-    padding: 5px 7px;
+    gap: 4px;
+    padding: 4px 5px;
     background: var(--panel);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     pointer-events: none;
 }
 
-#demandBox {
-    left: 8px;
-    bottom: calc(46px + var(--safe-bottom));
-}
-
-#demandBox2 {
-    right: 8px;
-    bottom: calc(46px + var(--safe-bottom));
-}
-
 #demandBox2 .dm {
-    font-size: 10px;
+    gap: 1px;
+    font-size: 8.5px;
     font-weight: 600;
     color: var(--text);
 }
 
 #demandBox2 .dm i {
-    width: 8px;
-    height: 36px;
+    width: 6px;
+    height: 26px;
     border-radius: 2px;
     background: rgba(255, 255, 255, 0.09);
 }
@@ -397,7 +394,7 @@ button svg {
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    font-size: 9.5px;
+    font-size: 9px;
     color: var(--muted);
 }
 
@@ -406,7 +403,7 @@ button svg {
     display: flex;
     align-items: flex-end;
     width: 6px;
-    height: 28px;
+    height: 24px;
     border-radius: 2px;
     background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
