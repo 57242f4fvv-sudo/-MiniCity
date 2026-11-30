@@ -2,22 +2,21 @@
 // Управление: касания, жесты, перетаскивание, горячие клавиши.
 // ======================================
 
-const DRAG_THRESHOLD_PX = 12;
-const MIN_PINCH_DIST_PX = 8;
-const MAX_GESTURE_ZOOM = 3;
+// ======================================
+// 11. НАЧАЛО ДЕЙСТВИЯ
+// ======================================
 
-let pointerStartScreen = null;
-let pointerDragged = false;
-let gestureMode = "none"; // "none" | "pan" | "pinch" | "tool"
-let pendingToolEvent = null;
+let renderRafId = null;
+let lastTwoMid = null;
+let lastPinchDist = null;
+let pinchActive = false;
 
-canvas.style.touchAction = "none";
-
-function getSafeMinGestureZoom() {
-    if (typeof minZoom === "number" && Number.isFinite(minZoom) && minZoom > 0) {
-        return Math.max(0.35, minZoom);
-    }
-    return 0.35;
+function scheduleRender() {
+    if (renderRafId !== null) return;
+    renderRafId = requestAnimationFrame(() => {
+        renderRafId = null;
+        render();
+    });
 }
 
 function getPinchData() {
@@ -29,74 +28,69 @@ function getPinchData() {
     return {
         x: (a.x + b.x) / 2 - rect.left,
         y: (a.y + b.y) / 2 - rect.top,
+        clientX: (a.x + b.x) / 2,
+        clientY: (a.y + b.y) / 2,
         distance: Math.hypot(b.x - a.x, b.y - a.y)
     };
 }
 
-function cancelActiveToolState() {
-    drawing = false;
-    erasing = false;
-    placing = false;
-    parking = false;
-    drawingRail = false;
-    drawingPipe = false;
-    lotStart = null;
-    lotGhost = null;
-    oreZoneStart = null;
-    oreZoneGhost = null;
-    currentTerr = null;
-    window.__pendingPortWorld = null;
-    ghost = null;
-    lastCell = null;
-    lastErase = null;
-    pendingToolEvent = null;
-
-    if (typeof syncQuickRotate === "function") syncQuickRotate();
-    if (typeof finishPark === "function") finishPark();
-
-    if (typeof currentRoad !== "undefined" && currentRoad && currentRoad.points.length <= 1) {
-        const index = roads.indexOf(currentRoad);
-        if (index !== -1) roads.splice(index, 1);
-    }
-    if (typeof finishRoad === "function") finishRoad();
-
-    if (typeof currentPipe !== "undefined" && currentPipe && currentPipe.points.length < 2) {
-        const idx = pipes.indexOf(currentPipe);
-        if (idx !== -1) pipes.splice(idx, 1);
-    }
-    currentPipe = null;
-
-    if (typeof currentRail !== "undefined" && currentRail && currentRail.points.length < 2) {
-        const idx = rails.indexOf(currentRail);
-        if (idx !== -1) rails.splice(idx, 1);
-    }
-    currentRail = null;
-}
-
 function startPinch() {
     const data = getPinchData();
-    if (!Number.isFinite(data.distance) || data.distance < MIN_PINCH_DIST_PX) return;
-
-    cancelActiveToolState();
 
     pinchStartDistance = data.distance;
-    pinchStartZoom = (Number.isFinite(zoom) && zoom > 0) ? zoom : 1;
+    lastPinchDist = data.distance;
+    lastTwoMid = { x: data.clientX, y: data.clientY };
+    pinchActive = false;
+    pinchStartZoom = zoom;
 
     const world = screenToWorld(data.x, data.y);
     pinchWorldX = world.x;
     pinchWorldY = world.y;
 
     multiTouchGesture = true;
-    gestureMode = "pinch";
-    pointerDragged = true;
+    drawing = false;
+    erasing = false;
+    placing = false;
+    syncQuickRotate();
+    ghost = null;
+    lotStart = null;
+    lotGhost = null;
+    currentTerr = null;
+    finishPark();
 
-    if (typeof render === "function") render();
+    if (currentRoad && currentRoad.points.length <= 1) {
+        const index = roads.indexOf(currentRoad);
+        if (index !== -1) roads.splice(index, 1);
+    }
+
+    finishRoad();
+    lastCell = null;
+    scheduleRender();
 }
 
-function beginToolActionAt(e) {
+let pointerStartScreen = null;
+let pointerDragged = false;
+
+canvas.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+        pointerStartScreen = { x: e.clientX, y: e.clientY };
+        pointerDragged = false;
+    }
+
+    if (pointers.size >= 2) {
+        pointerDragged = true;
+        startPinch();
+        return;
+    }
+
+    if (multiTouchGesture || selectedTool === "move") return;
+
     const { x, y } = localXY(e);
     hoverWorld = screenToWorld(x, y);
-    gestureMode = "tool";
 
     if (selectedTool === "intersection") {
         placeIntersection(hoverWorld);
@@ -110,7 +104,7 @@ function beginToolActionAt(e) {
         if (b.kind === "land") {
             currentTerr = { kind: "land", r: r, color: b.color, pts: [w] };
             fillLandAt(w, r);
-            render();
+            scheduleRender();
             return;
         }
         if (terrainBlockedAt(w, r, b.kind)) {
@@ -125,7 +119,7 @@ function beginToolActionAt(e) {
                 near.x0 = near.pts[0].x - m; near.y0 = near.pts[0].y - m;
                 near.x1 = near.pts[0].x + m; near.y1 = near.pts[0].y + m;
                 currentTerr = near;
-                render();
+                scheduleRender();
                 return;
             }
         }
@@ -135,7 +129,7 @@ function beginToolActionAt(e) {
             x0: w.x - m, y0: w.y - m, x1: w.x + m, y1: w.y + m
         };
         terr.push(currentTerr);
-        render();
+        scheduleRender();
         return;
     }
 
@@ -147,20 +141,20 @@ function beginToolActionAt(e) {
         parkLast = w;
         currentPark = { points: [s] };
         parks.push(currentPark);
-        render();
+        scheduleRender();
         return;
     }
 
     if (selectedTool === "parklot" || selectedTool === "park" || (selectedTool === "road" && roadMode === "parklot")) {
         lotStart = hoverWorld;
         updateLotGhost(lotStart);
-        render();
+        scheduleRender();
         return;
     }
 
     if (selectedTool === "port") {
         window.__pendingPortWorld = hoverWorld;
-        render();
+        scheduleRender();
         return;
     }
 
@@ -179,7 +173,7 @@ function beginToolActionAt(e) {
     if (selectedTool === "resources" && resActionMode === "zone") {
         oreZoneStart = hoverWorld;
         updateOreZoneGhost(oreZoneStart);
-        render();
+        scheduleRender();
         return;
     }
 
@@ -188,7 +182,7 @@ function beginToolActionAt(e) {
         placing = true;
         syncQuickRotate();
         updateGhost(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
@@ -196,7 +190,7 @@ function beginToolActionAt(e) {
         erasing = true;
         lastErase = { x, y };
         eraseAt(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
@@ -213,47 +207,6 @@ function beginToolActionAt(e) {
     drawing = true;
     lastCell = cell;
     startRoad(cPt, selectedRoad);
-}
-
-// ======================================
-// 11. НАЧАЛО ДЕЙСТВИЯ
-// ======================================
-
-canvas.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    try {
-        canvas.setPointerCapture(e.pointerId);
-    } catch (_) {}
-
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (pointers.size === 1) {
-        pointerStartScreen = { x: e.clientX, y: e.clientY };
-        pointerDragged = false;
-        multiTouchGesture = false;
-
-        if (selectedTool === "move") {
-            gestureMode = "pan";
-            pendingToolEvent = null;
-            return;
-        }
-
-        // Для других инструментов сначала ждём: будет это свайп карты или осознанное нажатие/протяжка
-        gestureMode = "none";
-        pendingToolEvent = {
-            pointerId: e.pointerId,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            button: e.button,
-            buttons: e.buttons
-        };
-        return;
-    }
-
-    if (pointers.size >= 2) {
-        pendingToolEvent = null;
-        startPinch();
-    }
 });
 
 // ======================================
@@ -265,56 +218,62 @@ canvas.addEventListener("pointermove", e => {
     hoverWorld = screenToWorld(x, y);
 
     if (!pointers.has(e.pointerId)) {
-        if (selectedTool === "terrain") render();
+        if (selectedTool === "terrain") scheduleRender();
         return;
     }
 
     const previous = pointers.get(e.pointerId);
     const dx = e.clientX - previous.x;
     const dy = e.clientY - previous.y;
-
-    if (pointerStartScreen && Math.hypot(e.clientX - pointerStartScreen.x, e.clientY - pointerStartScreen.y) > DRAG_THRESHOLD_PX) {
+    if (pointerStartScreen && Math.hypot(e.clientX - pointerStartScreen.x, e.clientY - pointerStartScreen.y) > 9) {
         pointerDragged = true;
     }
 
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.size > 1) {
-        if (!pinchStartDistance || pinchStartDistance < MIN_PINCH_DIST_PX) return;
+        if (!lastPinchDist || lastPinchDist <= 0 || !lastTwoMid) return;
 
         const d = getPinchData();
-        if (!Number.isFinite(d.distance) || d.distance < MIN_PINCH_DIST_PX) return;
+        const midDx = d.clientX - lastTwoMid.x;
+        const midDy = d.clientY - lastTwoMid.y;
 
-        const low = getSafeMinGestureZoom();
-        zoom = Math.max(low, Math.min(MAX_GESTURE_ZOOM,
-            pinchStartZoom * (d.distance / pinchStartDistance)));
+        // Параллельный сдвиг двумя пальцами без дёрганья масштаба
+        cameraX += midDx;
+        cameraY += midDy;
+        lastTwoMid = { x: d.clientX, y: d.clientY };
 
-        cameraX = d.x - pinchWorldX * zoom;
-        cameraY = d.y - pinchWorldY * zoom;
+        const distRatio = d.distance / lastPinchDist;
+        if (!pinchActive && Math.abs(distRatio - 1) > 0.05) {
+            pinchActive = true;
+        }
 
-        if (typeof clampCamera === "function") clampCamera();
+        if (pinchActive && Math.abs(distRatio - 1) > 0.005) {
+            const prevZoom = zoom;
+            const nextZoom = Math.max(minZoom, Math.min(3, prevZoom * distRatio));
+            if (nextZoom !== prevZoom) {
+                const factor = nextZoom / prevZoom;
+                cameraX = d.x - (d.x - cameraX) * factor;
+                cameraY = d.y - (d.y - cameraY) * factor;
+                zoom = nextZoom;
+            }
+            lastPinchDist = d.distance;
+        }
 
-        render();
+        scheduleRender();
         return;
     }
 
-    // Если сдвиг превысил порог и инструмент не был активирован — двигаем карту свайпом
-    if (gestureMode === "none" && pointerDragged) {
-        pendingToolEvent = null;
-        gestureMode = "pan";
-    }
-
-    if (gestureMode === "pan" || selectedTool === "move") {
+    if (selectedTool === "move") {
         cameraX += dx;
         cameraY += dy;
-        if (typeof clampCamera === "function") clampCamera();
-        render();
+        scheduleRender();
         return;
     }
 
     if (placing) {
         updateGhost(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
@@ -332,7 +291,7 @@ canvas.addEventListener("pointermove", e => {
                 }, t.r);
             }
             t.pts.push(w);
-            render();
+            scheduleRender();
             return;
         }
         const last = t.pts[t.pts.length - 1];
@@ -342,7 +301,7 @@ canvas.addEventListener("pointermove", e => {
                 const m = t.r + 8;
                 t.x0 = Math.min(t.x0, w.x - m); t.y0 = Math.min(t.y0, w.y - m);
                 t.x1 = Math.max(t.x1, w.x + m); t.y1 = Math.max(t.y1, w.y + m);
-                render();
+                scheduleRender();
             }
         }
         return;
@@ -358,31 +317,31 @@ canvas.addEventListener("pointermove", e => {
             });
         }
         parkLast = w;
-        render();
+        scheduleRender();
         return;
     }
 
     if (oreZoneStart) {
         updateOreZoneGhost(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
     if (lotStart) {
         updateLotGhost(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
     if (drawingPipe && currentPipe) {
         continuePipe(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
     if (drawingRail && currentRail) {
         continueRail(hoverWorld);
-        render();
+        scheduleRender();
         return;
     }
 
@@ -403,7 +362,7 @@ canvas.addEventListener("pointermove", e => {
         path.forEach(c => continueRoad(cellCenter(c)));
 
         lastCell = cell;
-        render();
+        scheduleRender();
     }
 });
 
@@ -412,40 +371,12 @@ canvas.addEventListener("pointermove", e => {
 // ======================================
 
 function stopDrawing(e) {
-    // Если был короткий тап без свайпа и инструмент ещё не запускался — запускаем действие на отпускании/касании
-    if (gestureMode === "none" && pendingToolEvent && !pointerDragged && e.type === "pointerup") {
-        const src = pendingToolEvent;
-        pendingToolEvent = null;
-        beginToolActionAt({
-            clientX: src.clientX,
-            clientY: src.clientY,
-            pointerId: src.pointerId,
-            button: src.button,
-            buttons: src.buttons
-        });
-    } else {
-        pendingToolEvent = null;
-    }
-
     pointers.delete(e.pointerId);
 
-    if (pointers.size === 1) {
-        const remaining = Array.from(pointers.values())[0];
-        if (remaining) {
-            pointerStartScreen = { x: remaining.x, y: remaining.y };
-            pointerDragged = false;
-            gestureMode = "pan";
-            const rect = canvas.getBoundingClientRect();
-            const rx = remaining.x - rect.left;
-            const ry = remaining.y - rect.top;
-            const w = screenToWorld(rx, ry);
-            pinchStartDistance = 0;
-            pinchStartZoom = zoom;
-            pinchWorldX = w.x;
-            pinchWorldY = w.y;
-        }
-        multiTouchGesture = false;
-        return;
+    if (pointers.size < 2) {
+        lastTwoMid = null;
+        lastPinchDist = null;
+        pinchActive = false;
     }
 
     if (pointers.size === 0) {
@@ -536,7 +467,7 @@ function stopDrawing(e) {
         placing = false;
         syncQuickRotate();
         ghost = null;
-        render();
+        scheduleRender();
 
         if (currentPipe && currentPipe.points.length < 2) {
             const idx = pipes.indexOf(currentPipe);
@@ -555,7 +486,6 @@ function stopDrawing(e) {
         erasing = false;
         lastErase = null;
         multiTouchGesture = false;
-        gestureMode = "none";
         pointerStartScreen = null;
         pointerDragged = false;
         finishRoad();
