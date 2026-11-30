@@ -27,11 +27,11 @@ function cellsBetween(a, b) {
 
 const EXTRA_ROAD_SETTINGS = {
     lane_1: {
-        name: "Обычная дорога (1 полоса)",
-        width: 10,
+        name: "Переулок",
+        width: 11,
         cost: 8,
-        color: "#434852",
-        curb: "#8c95a4",
+        color: "#535864",
+        curb: "#7c8392",
         cw: false,
         marks: []
     },
@@ -39,92 +39,47 @@ const EXTRA_ROAD_SETTINGS = {
         name: "Двухполосная дорога",
         width: 16,
         cost: 12,
-        color: "#40454f",
-        curb: "#929ba8",
-        cw: true,
+        color: "#535864",
+        curb: "#7c8392",
+        cw: false,
         marks: [
-            { f: -0.78, c: "rgba(255,255,255,0.78)", d: [] },
-            { f: 0.78,  c: "rgba(255,255,255,0.78)", d: [] },
-            { f: 0,     c: "#eab308", d: [5, 5] }
+            { f: 0, c: "rgba(226, 232, 240, 0.72)", d: [6, 6], w: 1.4 }
         ]
     },
     lane_3: {
         name: "Трёхполосная дорога",
         width: 22,
         cost: 18,
-        color: "#3c414b",
-        curb: "#9aa3b2",
-        cw: true,
+        color: "#535864",
+        curb: "#7c8392",
+        cw: false,
         marks: [
-            { f: -0.82, c: "rgba(255,255,255,0.82)", d: [] },
-            { f: 0.82,  c: "rgba(255,255,255,0.82)", d: [] },
-            { f: -0.25, c: "rgba(255,255,255,0.72)", d: [6, 5] },
-            { f: 0.25,  c: "rgba(255,255,255,0.72)", d: [6, 5] }
+            { f: -0.34, c: "rgba(226, 232, 240, 0.70)", d: [6, 6], w: 1.3 },
+            { f:  0.34, c: "rgba(226, 232, 240, 0.70)", d: [6, 6], w: 1.3 }
         ]
     },
     lane_4: {
         name: "Четырёхполосная дорога",
         width: 28,
         cost: 24,
-        color: "#373c46",
-        curb: "#a3acc0",
-        cw: true,
-        marks: [
-            { f: -0.84, c: "rgba(255,255,255,0.85)", d: [] },
-            { f: 0.84,  c: "rgba(255,255,255,0.85)", d: [] },
-            { f: -0.42, c: "rgba(255,255,255,0.72)", d: [6, 5] },
-            { f: 0.42,  c: "rgba(255,255,255,0.72)", d: [6, 5] },
-            { f: -0.04, c: "#eab308", d: [] },
-            { f: 0.04,  c: "#eab308", d: [] }
-        ]
-    },
-    dirt: {
-        name: "Грунтовка",
-        width: 9,
-        cost: 5,
-        color: "#8c6d46",
-        curb: "#5e472c",
+        color: "#535864",
+        curb: "#7c8392",
         cw: false,
         marks: [
-            { f: 0, c: "rgba(62, 45, 25, 0.38)", d: [4, 6] }
+            { f: -0.5, c: "rgba(226, 232, 240, 0.68)", d: [6, 6], w: 1.25 },
+            { f:  0.0, c: "rgba(241, 245, 249, 0.85)", d: [],     w: 1.5 },
+            { f:  0.5, c: "rgba(226, 232, 240, 0.68)", d: [6, 6], w: 1.25 }
         ]
     },
     bike: {
         name: "Велодорожка",
         width: 7,
         cost: 6,
-        color: "#3b596b",
-        curb: "#253a47",
+        color: "#3b6e7c",
+        curb: "#689aa8",
         cw: false,
         marks: [
-            { f: 0, c: "rgba(125, 211, 252, 0.72)", d: [6, 5] }
-        ]
-    },
-    boulevard: {
-        name: "Бульвар",
-        width: 32,
-        cost: 28,
-        color: "#434852",
-        curb: "#9aa3b2",
-        cw: true,
-        marks: [
-            { f: -0.85, c: "rgba(255,255,255,0.82)", d: [] },
-            { f: 0.85,  c: "rgba(255,255,255,0.82)", d: [] },
-            { f: 0,     c: "#3d7a3c", d: [] }
-        ]
-    },
-    highway: {
-        name: "Шоссе",
-        width: 26,
-        cost: 25,
-        color: "#363b44",
-        curb: "#6f7785",
-        cw: false,
-        marks: [
-            { f: -0.82, c: "rgba(248, 250, 252, 0.85)", d: [] },
-            { f: 0.82,  c: "rgba(248, 250, 252, 0.85)", d: [] },
-            { f: -0.05, c: "#eab308", d: [] },
-            { f: 0.05,  c: "#eab308", d: [] }
+            { f: 0, c: "rgba(224, 242, 254, 0.78)", d: [5, 5], w: 1.2 }
         ]
     }
 };
@@ -132,14 +87,14 @@ const EXTRA_ROAD_SETTINGS = {
 function registerCustomRoads(customMap) {
     if (!customMap || typeof customMap !== "object") return;
     Object.entries(customMap).forEach(([id, cfg]) => {
-        if (!id || !cfg) return;
+        if (!id || !cfg || id === "boulevard") return;
         EXTRA_ROAD_SETTINGS[id] = {
             name: cfg.name || id,
             width: cfg.width || 16,
             cost: cfg.cost || 12,
-            color: cfg.color || "#40454f",
-            curb: cfg.curb || "#929ba8",
-            cw: Boolean(cfg.cw),
+            color: cfg.color || "#535864",
+            curb: cfg.curb || "#7c8392",
+            cw: false,
             marks: Array.isArray(cfg.marks) ? cfg.marks : []
         };
         if (typeof roadSettings === "object" && roadSettings) {
@@ -148,7 +103,7 @@ function registerCustomRoads(customMap) {
                 cost: EXTRA_ROAD_SETTINGS[id].cost,
                 color: EXTRA_ROAD_SETTINGS[id].color,
                 curb: EXTRA_ROAD_SETTINGS[id].curb,
-                cw: EXTRA_ROAD_SETTINGS[id].cw,
+                cw: false,
                 marks: EXTRA_ROAD_SETTINGS[id].marks
             };
         }
@@ -159,29 +114,78 @@ function registerCustomRoads(customMap) {
 }
 
 function ensureExtraRoadTypes() {
-    if (typeof roadSettings !== "object" || !roadSettings) return;
-    Object.entries(EXTRA_ROAD_SETTINGS).forEach(([id, cfg]) => {
-        if (!roadSettings[id]) {
+    if (typeof roadSettings === "object" && roadSettings) {
+        if ("boulevard" in roadSettings) delete roadSettings.boulevard;
+        Object.entries(EXTRA_ROAD_SETTINGS).forEach(([id, cfg]) => {
             roadSettings[id] = {
                 width: cfg.width,
                 cost: cfg.cost,
                 color: cfg.color,
                 curb: cfg.curb,
-                cw: cfg.cw,
+                cw: false,
                 marks: cfg.marks
             };
+            if (typeof roadNames === "object" && roadNames) {
+                if ("boulevard" in roadNames) delete roadNames.boulevard;
+                roadNames[id] = cfg.name;
+            }
+        });
+    }
+}
+
+// Если ведём велодорожку рядом с существующей дорогой, прижимаем точку параллельно обочине,
+// чтобы получилась отдельная полоса велодорожки прямо вдоль дороги.
+function snapBikePointAlongsideRoad(point) {
+    const bikeW = (EXTRA_ROAD_SETTINGS.bike && EXTRA_ROAD_SETTINGS.bike.width) || 7;
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const road of roads) {
+        if (!road || !road.points || road.points.length < 2) continue;
+        if (road.type === "bike" || road.type === "driveway") continue;
+        const rCfg = getRoadCfg(road.type);
+        const rHalf = (rCfg.width || 16) / 2;
+
+        for (let i = 0; i < road.points.length - 1; i++) {
+            const a = road.points[i];
+            const b = road.points[i + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len2 = dx * dx + dy * dy;
+            if (len2 === 0) continue;
+
+            let t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / len2;
+            t = Math.max(0, Math.min(1, t));
+            const px = a.x + t * dx;
+            const py = a.y + t * dy;
+            const d = Math.hypot(point.x - px, point.y - py);
+
+            const snapRadius = rHalf + bikeW + 18;
+            if (d < bestDist && d <= snapRadius) {
+                const len = Math.hypot(dx, dy) || 1;
+                const nx = -dy / len;
+                const ny = dx / len;
+                const side = ((point.x - px) * nx + (point.y - py) * ny) >= 0 ? 1 : -1;
+                const laneOffset = rHalf + 2.5 + bikeW / 2;
+                bestDist = d;
+                best = {
+                    x: px + nx * side * laneOffset,
+                    y: py + ny * side * laneOffset
+                };
+            }
         }
-        if (typeof roadNames === "object" && roadNames && !roadNames[id]) {
-            roadNames[id] = cfg.name;
-        }
-    });
+    }
+    return best || point;
 }
 
 function startRoad(point, type) {
     ensureExtraRoadTypes();
-    const resolvedType = (roadSettings && roadSettings[type]) ? type : (Object.keys(roadSettings || {})[0] || "lane_2");
+    const resolvedType = (type && type !== "boulevard" && roadSettings && roadSettings[type])
+        ? type
+        : (Object.keys(roadSettings || {})[0] || "lane_2");
+    const startPt = resolvedType === "bike" ? snapBikePointAlongsideRoad(point) : point;
     roadBreak = false;
-    currentRoad = { type: resolvedType, points: [point] };
+    currentRoad = { type: resolvedType, points: [startPt] };
     roads.push(currentRoad);
     render();
 }
@@ -190,6 +194,7 @@ function isRoadSegmentDuplicate(a, b) {
     const midX = (a.x + b.x) / 2;
     const midY = (a.y + b.y) / 2;
     for (const road of roads) {
+        if (currentRoad && currentRoad.type === "bike" && road.type !== "bike") continue;
         const pts = road.points;
         for (let i = 0; i < pts.length - 1; i++) {
             const p0 = pts[i], p1 = pts[i + 1];
@@ -208,21 +213,22 @@ function isRoadSegmentDuplicate(a, b) {
 
 function continueRoad(point) {
     if (!currentRoad) return;
+    const targetPt = currentRoad.type === "bike" ? snapBikePointAlongsideRoad(point) : point;
 
-    if (roadBlocked(point, currentRoad.type)) {
+    if (roadBlocked(targetPt, currentRoad.type)) {
         roadBreak = true;
         return;
     }
     if (roadBreak) {
-        startRoad(point, currentRoad.type);
+        startRoad(targetPt, currentRoad.type);
         return;
     }
 
     const points = currentRoad.points;
     const last = points[points.length - 1];
 
-    if (last.x === point.x && last.y === point.y) return;
-    if (isRoadSegmentDuplicate(last, point)) return;
+    if (Math.hypot(targetPt.x - last.x, targetPt.y - last.y) < 5) return;
+    if (isRoadSegmentDuplicate(last, targetPt)) return;
 
     const segCost = (roadSettings[currentRoad.type] && roadSettings[currentRoad.type].cost) || 12;
     if (budget < segCost) {
@@ -231,7 +237,7 @@ function continueRoad(point) {
         return;
     }
     budget -= segCost;
-    points.push(point);
+    points.push(targetPt);
     updateSimBar();
 }
 
@@ -257,7 +263,7 @@ function pointHitsWater(px, py, pad) {
 function roadBlocked(p, type) {
     const h = (roadSettings[type] ? roadSettings[type].width : 16) / 2;
     if (pointHitsWater(p.x, p.y, h)) return true;
-    if (type === "driveway") return false;
+    if (type === "driveway" || type === "bike") return false;
     for (const l of lots) {
         if (p.x > l.x0 - h && p.x < l.x1 + h &&
             p.y > l.y0 - h && p.y < l.y1 + h) return true;
@@ -398,21 +404,18 @@ function continueRail(pt) {
 
 function getRoadCfg(type) {
     ensureExtraRoadTypes();
-    return (roadSettings && roadSettings[type]) || {
-        width: 16,
-        cost: 12,
-        color: "#40454f",
-        curb: "#929ba8",
-        cw: true,
-        marks: []
+    if (type === "boulevard") return EXTRA_ROAD_SETTINGS.lane_2;
+    const cfg = (roadSettings && roadSettings[type]) || {};
+    const isAlley = type === "lane_1" || type === "alley" || type === "driveway";
+    const isBike = type === "bike";
+    return {
+        width: cfg.width || (isBike ? 7 : 16),
+        cost: cfg.cost || (isBike ? 6 : 12),
+        color: isBike ? (cfg.color || "#3b6e7c") : (isAlley ? (cfg.color || "#535864") : "#535864"),
+        curb: isBike ? (cfg.curb || "#689aa8") : (isAlley ? (cfg.curb || "#7c8392") : "#7c8392"),
+        cw: false,
+        marks: isAlley ? [] : (Array.isArray(cfg.marks) ? cfg.marks : [])
     };
-}
-
-function getWorldDashPhase(pts, period) {
-    if (!pts || pts.length === 0 || period <= 0) return 0;
-    const p0 = pts[0];
-    const proj = p0.x * 0.8 + p0.y * 0.6;
-    return ((proj % period) + period) % period;
 }
 
 function getCumulativeDistances(pts) {
@@ -444,37 +447,32 @@ function drawDashedAlongPolyline(pts, dashLen, gapLen, color, lineW) {
     if (!pts || pts.length < 2) return;
     const dists = getCumulativeDistances(pts);
     const total = dists[dists.length - 1];
-    if (total <= 0.1) return;
+    if (total < dashLen * 0.6) return;
     const period = Math.max(2, dashLen + gapLen);
-    const phase = getWorldDashPhase(pts, period);
 
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = lineW;
-    ctx.lineCap = "butt";
+    ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    for (let k = -1; ; k++) {
-        const cycleStart = k * period - phase;
-        const start = Math.max(0, cycleStart);
-        const end = Math.min(total, cycleStart + dashLen);
-        if (start >= total) break;
-        if (end > start) {
-            const p0 = samplePointAtDist(pts, dists, start);
-            const steps = Math.max(1, Math.ceil((end - start) / 3));
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            for (let s = 1; s <= steps; s++) {
-                const ps = samplePointAtDist(pts, dists, start + ((end - start) * s) / steps);
-                ctx.lineTo(ps.x, ps.y);
-            }
-            ctx.stroke();
+    for (let start = 2; start + dashLen <= total - 2; start += period) {
+        const end = start + dashLen;
+        const p0 = samplePointAtDist(pts, dists, start);
+        const steps = Math.max(1, Math.ceil((end - start) / 3));
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        for (let s = 1; s <= steps; s++) {
+            const ps = samplePointAtDist(pts, dists, start + ((end - start) * s) / steps);
+            ctx.lineTo(ps.x, ps.y);
         }
+        ctx.stroke();
     }
     ctx.restore();
 }
 
 function drawRoad(road) {
+    if (!road || road.type === "boulevard") return;
     const settings = getRoadCfg(road.type);
     const points = road.points;
 
@@ -494,29 +492,10 @@ function drawRoad(road) {
         return;
     }
 
-    // Основное полотно (без теней)
     ctx.strokeStyle = settings.color;
     ctx.lineWidth = w;
     tracePath(points);
     ctx.stroke();
-
-    // Колейность для грунтовки
-    if (road.type === "dirt" && zoom >= 0.5) {
-        ctx.strokeStyle = "rgba(52, 37, 20, 0.34)";
-        ctx.lineWidth = Math.max(1.2, w * 0.16);
-        [-w * 0.2, w * 0.2].forEach(off => {
-            tracePath(offsetPoints(points, off));
-            ctx.stroke();
-        });
-    }
-
-    // Зелёный разделительный газон для бульвара
-    if (road.type === "boulevard" && zoom >= 0.35) {
-        ctx.strokeStyle = "#3d7a3c";
-        ctx.lineWidth = Math.max(3.2, w * 0.18);
-        tracePath(points);
-        ctx.stroke();
-    }
 
     ctx.restore();
 }
@@ -576,7 +555,8 @@ function updateRoadCache() {
     roadSig = sig;
 
     ensureExtraRoadTypes();
-    roadsSorted = roads.slice().sort((a, b) =>
+    const activeRoads = roads.filter(r => r && r.type !== "boulevard");
+    roadsSorted = activeRoads.slice().sort((a, b) =>
         getRoadCfg(a.type).width - getRoadCfg(b.type).width);
 
     const nodes = new Map();
@@ -591,11 +571,12 @@ function updateRoadCache() {
         }
         const k = dx + "," + dy;
         const arm = node.arms.get(k);
-        if (!arm || s.width > arm.w) node.arms.set(k, { dx, dy, w: s.width, cw: s.cw });
+        if (!arm || s.width > arm.w) node.arms.set(k, { dx, dy, w: s.width, cw: false });
         if (s.width > getRoadCfg(node.type).width) node.type = road.type;
     };
 
-    roads.forEach(r => {
+    activeRoads.forEach(r => {
+        if (r.type === "bike") return;
         const p = r.points;
         for (let i = 0; i < p.length - 1; i++) {
             add(p[i], p[i + 1], r);
@@ -606,7 +587,7 @@ function updateRoadCache() {
     roadNodes = [...nodes.values()].filter(n => n.arms.size >= 3);
 
     driveSegs = [];
-    roads.forEach(r => {
+    activeRoads.forEach(r => {
         if (r.type !== "driveway") return;
         for (let i = 0; i < r.points.length - 1; i++) {
             driveSegs.push({ a: r.points[i], b: r.points[i + 1] });
@@ -615,12 +596,13 @@ function updateRoadCache() {
 }
 
 function drawRoadCurb(road) {
+    if (!road || road.type === "boulevard") return;
     if (offView(roadCache(road))) return;
     const s = getRoadCfg(road.type);
     const p = road.points;
     ctx.strokeStyle = s.curb;
     ctx.fillStyle = s.curb;
-    ctx.lineWidth = s.width + (road.type === "boulevard" ? 5 : 3.5);
+    ctx.lineWidth = s.width + 3.5;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     if (p.length === 1) {
@@ -634,17 +616,18 @@ function drawRoadCurb(road) {
 }
 
 function drawRoadMarks(road) {
+    if (!road || road.type === "boulevard") return;
     const c = roadCache(road);
     if (offView(c)) return;
     const s = getRoadCfg(road.type);
-    if (!Array.isArray(s.marks)) return;
+    if (!Array.isArray(s.marks) || s.marks.length === 0) return;
     ctx.save();
-    ctx.lineCap = "butt";
+    ctx.lineCap = "round";
     ctx.lineJoin = "round";
     s.marks.forEach((m, i) => {
         const linePts = c.lines[i];
         if (!linePts || linePts.length < 2) return;
-        const lw = m.w || (road.type === "bike" ? 1.5 : 1.2);
+        const lw = m.w || 1.3;
         const d = m.d || [];
         if (Array.isArray(d) && d.length >= 2 && d[0] > 0) {
             drawDashedAlongPolyline(linePts, d[0], d[1], m.c, lw);
@@ -661,7 +644,6 @@ function drawRoadMarks(road) {
 
 function drawNodes() {
     ctx.save();
-    ctx.lineCap = "butt";
     roadNodes.forEach(n => {
         if (n.x < view.x0 - 36 || n.x > view.x1 + 36 ||
             n.y < view.y0 - 36 || n.y > view.y1 + 36) return;
@@ -669,56 +651,10 @@ function drawNodes() {
         const s = getRoadCfg(n.type);
         const R = s.width / 2;
 
-        ctx.fillStyle = s.curb || "#8a92a0";
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, R + 1.75, 0, Math.PI * 2);
-        ctx.fill();
-
         ctx.fillStyle = s.color;
         ctx.beginPath();
         ctx.arc(n.x, n.y, R, 0, Math.PI * 2);
         ctx.fill();
-
-        if (R >= 10) {
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(n.x, n.y, Math.max(2.5, R * 0.26), 0, Math.PI * 2);
-            ctx.stroke();
-        }
-
-        n.arms.forEach(a => {
-            const len = Math.hypot(a.dx, a.dy) || 1;
-            const ux = a.dx / len, uy = a.dy / len;
-            const px = -uy, py = ux;
-            const hw = Math.max(2.5, a.w / 2 - 1.5);
-            const dist = R + 3.5;
-            const cx = n.x + ux * dist;
-            const cy = n.y + uy * dist;
-
-            if (a.cw) {
-                const stripes = Math.max(2, Math.min(6, Math.floor((hw * 2) / 3.5)));
-                ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
-                ctx.lineWidth = 1.6;
-                for (let i = 0; i < stripes; i++) {
-                    const frac = stripes === 1 ? 0 : (-0.75 + (1.5 * i) / (stripes - 1));
-                    const off = frac * (hw - 1.2);
-                    const sx = cx + px * off;
-                    const sy = cy + py * off;
-                    ctx.beginPath();
-                    ctx.moveTo(sx - ux * 1.8, sy - uy * 1.8);
-                    ctx.lineTo(sx + ux * 1.8, sy + uy * 1.8);
-                    ctx.stroke();
-                }
-            } else if (a.w >= 10) {
-                ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                ctx.moveTo(cx - px * hw, cy - py * hw);
-                ctx.lineTo(cx + px * hw, cy + py * hw);
-                ctx.stroke();
-            }
-        });
     });
     ctx.restore();
 }
@@ -726,6 +662,7 @@ function drawNodes() {
 function snapToRoad(world) {
     let best = null, bestD = Infinity;
     for (const road of roads) {
+        if (!road || road.type === "boulevard") continue;
         const p = road.points;
         const half = getRoadCfg(road.type).width / 2;
         for (let i = 0; i < p.length - 1; i++) {
@@ -834,6 +771,7 @@ window.EXTRA_ROAD_SETTINGS = EXTRA_ROAD_SETTINGS;
 window.registerCustomRoads = registerCustomRoads;
 window.ensureExtraRoadTypes = ensureExtraRoadTypes;
 window.getRoadCfg = getRoadCfg;
+window.snapBikePointAlongsideRoad = snapBikePointAlongsideRoad;
 window.cellsBetween = cellsBetween;
 window.startRoad = startRoad;
 window.isRoadSegmentDuplicate = isRoadSegmentDuplicate;
