@@ -87,13 +87,13 @@ const old=$('settingsBtn').onclick;
 function hub(){modal('Меню города','<div class="mc-grid"><button id="h1">💰 Бюджет</button><button id="h2">📈 Статистика</button><button id="h3">📰 Журнал</button><button id="h4">📸 Фото города</button><button id="h5">⚙️ Основные</button><button id="h6">🌦 Эффекты</button></div><div class="mc-row"><div>Сложность<small>Влияет на доход и события</small></div><button id="hd">'+DN[C.diff]+'</button></div><div class="mc-row"><div>Песочница<small>Бесконечные деньги, без событий</small></div><button id="hs" class="'+(C.sandbox?'active':'')+'">'+(C.sandbox?'Вкл':'Выкл')+'</button></div>');
 $('h1').onclick=budget_;$('h2').onclick=stats_;$('h3').onclick=()=>modal('Журнал',log.map(l=>'<div class="mc-row">День '+l.d+': '+l.m+'</div>').join('')||'<div class="mc-row">Пока пусто</div>');
 $('h4').onclick=()=>{canvas.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='mini-city.png';a.click()})};
-$('h5').onclick=old;$('h6').onclick=fx_;$('hd').onclick=()=>{C.diff=(C.diff+1)%3;sv();$('hd').textContent=DN[C.diff];stats=null;statsSig=-1;updateSimBar()};
+$('h5').onclick=old;$('h6').onclick=fx_;$('hd').onclick=()=>{C.diff=(C.diff+1)%3;sv();$('hd').textContent=DN[C.diff];if(typeof invalidateCityStats==='function')invalidateCityStats();updateSimBar()};
 $('hs').onclick=()=>{C.sandbox=!C.sandbox;sv();$('hs').classList.toggle('active',C.sandbox);$('hs').textContent=C.sandbox?'Вкл':'Выкл'}}
 $('settingsBtn').onclick=hub;
 function fx_(){const r=(k,t)=>'<div class="mc-row"><div>'+t+'</div><button data-k="'+k+'" class="'+(C[k]?'active':'')+'">'+(C[k]?'Вкл':'Выкл')+'</button></div>';modal('Эффекты',r('weather','Погода (дождь, снег)')+r('season','Цвета сезонов')+r('mini','Мини-карта'));
 $('mcBody').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;C[k]=!C[k];sv();b.classList.toggle('active',C[k]);b.textContent=C[k]?'Вкл':'Выкл'})}
 
-/* ---- бюджет в стиле TheoTown (налоги в % по зонам + финансирование служб в %) ---- */
+/* ---- бюджет в стиле TheoTown (ставки и ползунки; формулы в js/core/economy.js) ---- */
 const DEFAULT_RATES = {
     tax_res: 8,   // норма TheoTown: 7-9%
     tax_com: 9,   // норма TheoTown: 8-10%
@@ -103,7 +103,7 @@ const DEFAULT_RATES = {
     up_util: 100,
     up_srv:  100,
     up_tr:   100,
-    up_res:  100, // НПЗ и добыча: без вмешательства
+    up_res:  100,
     up_park: 100
 };
 const rawRates = JSON.parse(LS.g('mc_budget_rates') || '{}');
@@ -117,102 +117,14 @@ window.__mcBudgetRates = BUDGET_RATES;
 
 function saveBudgetRates() {
     LS.s('mc_budget_rates', JSON.stringify(BUDGET_RATES));
-    stats = null;
-    statsSig = -1;
+    if (typeof invalidateCityStats === 'function') invalidateCityStats();
     updateSimBar();
 }
-
-function theoTaxYield(ratePct, comfortMax) {
-    const r = Math.max(0, Math.min(20, ratePct));
-    if (r <= comfortMax) return r / 8;
-    const over = r - comfortMax;
-    const penalty = Math.max(0.25, 1 - over * 0.11);
-    return (r / 8) * penalty;
-}
-
-function calcDetailedBudget() {
-    let baseResTax = 0, baseComTax = 0, baseIndTax = 0, baseTrTax = 0;
-    let baseRoadUp = 0, baseUtilUp = 0, baseSrvUp = 0, baseTrUp = 0, baseResUp = 0, baseParkUp = 0;
-
-    for (const b of buildings) {
-        const t = buildingTypes[b.type];
-        if (!t) continue;
-        const a = typeArea(t);
-        const up = t.upkeep || 1;
-        if (t.isResourceFacility) {
-            baseResUp += up;
-        } else if (t.util) {
-            baseUtilUp += up;
-        } else if (t.srv) {
-            baseSrvUp += up;
-        } else if (t.railStation) {
-            baseTrUp += up;
-            baseTrTax += t.railStation === 'cargo' ? 85 : 55;
-        } else {
-            const cat = b.cat || 'res';
-            if (cat === 'res') {
-                const cap = t.popCap || Math.max(4, Math.round(Math.pow(a, 0.75) * 0.65));
-                baseResTax += cap * 1.15;
-                baseParkUp += up + Math.round(cap * 0.22);
-            } else if (cat === 'com') {
-                const cap = t.jobsCap || Math.max(4, Math.round(Math.pow(a, 0.72) * 0.4));
-                baseComTax += cap * 1.9;
-                baseParkUp += up + Math.round(cap * 0.35);
-            } else {
-                const cap = t.jobsCap || Math.max(5, Math.round(Math.pow(a, 0.74) * 0.45));
-                baseIndTax += cap * 3.4;
-                baseParkUp += up + Math.round(cap * 0.3);
-            }
-        }
-    }
-
-    roads.forEach(r => {
-        const rs = roadSettings[r.type];
-        if (rs) baseRoadUp += Math.max(1, r.points.length - 1) * (rs.upkeep || 0.5);
-    });
-    greens.forEach(g => {
-        const st = GREEN[g.style];
-        if (st) baseParkUp += (g.x1 - g.x0) * (g.y1 - g.y0) * (st.upkeepPerPx || 0.001);
-    });
-
-    const df = DF[C.diff] || 1;
-    const inc = {
-        res: Math.round(baseResTax * theoTaxYield(BUDGET_RATES.tax_res, 9) * df),
-        com: Math.round(baseComTax * theoTaxYield(BUDGET_RATES.tax_com, 10) * df),
-        ind: Math.round(baseIndTax * theoTaxYield(BUDGET_RATES.tax_ind, 11) * df),
-        tr:  Math.round(baseTrTax  * theoTaxYield(BUDGET_RATES.tax_tr, 10) * df)
-    };
-    const exp = {
-        road: Math.round(baseRoadUp * BUDGET_RATES.up_road / 100),
-        util: Math.round(baseUtilUp * BUDGET_RATES.up_util / 100),
-        srv:  Math.round(baseSrvUp  * BUDGET_RATES.up_srv  / 100),
-        tr:   Math.round(baseTrUp   * BUDGET_RATES.up_tr   / 100),
-        res:  Math.round(baseResUp),
-        park: Math.round(baseParkUp * BUDGET_RATES.up_park / 100)
-    };
-    const totalInc = inc.res + inc.com + inc.ind + inc.tr;
-    const totalExp = exp.road + exp.util + exp.srv + exp.tr + exp.res + exp.park;
-    return { inc, exp, totalInc, totalExp, net: totalInc - totalExp };
-}
-window.calcDetailedBudget = calcDetailedBudget;
-
-function getUnifiedDailyBalance() {
-    const s = cityStats();
-    const d = calcDetailedBudget();
-    const resNet = (typeof lastResourceEconomics !== 'undefined' && lastResourceEconomics)
-        ? (Number(lastResourceEconomics.netResDelta) || 0)
-        : 0;
-    const loanInterest = loan > 0 ? Math.round(loan * 0.003) : 0;
-    const income = s.tax;
-    const expense = s.upkeep + loanInterest;
-    const net = (income - expense) + resNet;
-    return { s, d, income, expense, resNet, loanInterest, net };
-}
-window.getUnifiedDailyBalance = getUnifiedDailyBalance;
 
 function budget_() {
     const u = getUnifiedDailyBalance();
     const d = u.d;
+    const effPct = Math.round((d.supplyRatio || 1) * 100);
     const taxRow = (key, title, normHint, val) => `
         <div class="mc-row" style="flex-direction:column;align-items:stretch;gap:4px">
             <div style="display:flex;justify-content:space-between;align-items:center">
@@ -233,7 +145,7 @@ function budget_() {
 
     const html = `
         <div class="mc-row">
-            <div><b>Баланс в день (с учётом бонусов и кредита)</b><small>Совпадает со счётчиком вверху экрана</small></div>
+            <div><b>Баланс в день (итоговый)</b><small>Совпадает со счётчиком вверху экрана · Сбор: <span id="bud_eff">${effPct}%</span></small></div>
             <b id="bud_net" style="color:${u.net >= 0 ? '#7ac789' : '#e07a7a'}">${u.net >= 0 ? '+' : '−'}$${Math.abs(u.net)}</b>
         </div>
         <div style="font-weight:700;color:#7ac789;margin-top:4px">➕ НАЛОГИ ПО ЗОНАМ · <span id="bud_inc">+$${u.income}</span></div>
@@ -246,9 +158,9 @@ function budget_() {
         ${expRow('up_road', 'Дороги', d.exp.road)}
         ${expRow('up_util', 'Свет, вода и ТБО', d.exp.util)}
         ${expRow('up_srv',  'Пожарные, медики, полиция', d.exp.srv)}
-        ${expRow('up_tr',   'Ж/Д и транспорт', d.exp.tr)}
+        ${expRow('up_tr',   'Ж/Д, метро и транспорт', d.exp.tr)}
         ${expRow('up_park', 'Парки и ЖКХ', d.exp.park)}
-        <div class="mc-row"><div>Добыча и НПЗ (дельта)<small>Без вмешательства в механику ресурсов</small></div><b id="bud_res" style="color:${u.resNet >= 0 ? '#7ac789' : '#e07a7a'}">${u.resNet >= 0 ? '+' : '−'}$${Math.abs(u.resNet)}</b></div>
+        <div class="mc-row"><div>Содержание добычи и НПЗ<small>Продажа сырья/слитков — вручную на Рынке</small></div><b style="color:#e07a7a">−$${d.exp.res}</b></div>
         <div class="mc-row" style="margin-top:4px">
             <div>Кредит ($${loan})<small>0.3% в день — списывается раз в сутки</small></div>
             <b id="bud_loan" style="color:#e07a7a">−$${u.loanInterest}</b>
@@ -274,6 +186,7 @@ function budget_() {
                 up_tr: ['−', nd.exp.tr], up_park: ['−', nd.exp.park]
             }[k];
             $('val_' + k).textContent = mapVal[0] + '$' + mapVal[1];
+            $('bud_eff').textContent = Math.round((nd.supplyRatio || 1) * 100) + '%';
             $('bud_inc').textContent = '+$' + nu.income;
             $('bud_exp').textContent = '−$' + nu.expense;
             $('bud_loan').textContent = '−$' + nu.loanInterest;
@@ -288,7 +201,7 @@ function rating(){const s=cityStats(),g=JSON.parse(LS.g('mc_goals')||'[]').lengt
 function stats_(){modal('Статистика · рейтинг '+rating()+'/100','<div class="mc-row">Население — синий, деньги — жёлтый</div><canvas id="gc" width="360" height="150"></canvas>');const c=$('gc').getContext('2d');if(hist.length<2)return;
 [['p','#60a5fa'],['m','#fbbf24']].forEach(([k,col])=>{const v=hist.map(h=>h[k]),mx=Math.max(...v,1),mn=Math.min(...v,0);c.strokeStyle=col;c.lineWidth=2;c.beginPath();v.forEach((y,i)=>{const X=i/(v.length-1)*350+5,Y=140-(y-mn)/(mx-mn||1)*125;i?c.lineTo(X,Y):c.moveTo(X,Y)});c.stroke()})}
 /* ---- спрос R/C/I (с учётом налогов по зонам, как в TheoTown) ---- */
-function demand(){const s=cityStats();let cj=0,ij=0;for(const b of buildings){const t=buildingTypes[b.type];if(!t||t.util||t.srv||t.isResourceFacility)continue;if(b.cat==='com')cj+=t.jobsCap||45;else if(b.cat==='ind')ij+=t.jobsCap||18}
+function demand(){const s=cityStats();let cj=0,ij=0;for(const b of buildings){const t=buildingTypes[b.type];if(!t||t.util||t.srv||t.isResourceFacility)continue;const jb=t.eco?t.eco.jobs:0;if(b.cat==='com')cj+=jb||45;else if(b.cat==='ind')ij+=jb||18}
 const taxMod=(rate,norm)=>Math.max(-0.35,Math.min(0.25,(norm-rate)*0.06));
 const cl=v=>Math.max(.05,Math.min(1,v));
 const R=cl(.5+(s.jobs-s.pop)/(s.jobs+s.pop+1)+taxMod(BUDGET_RATES.tax_res,8));
