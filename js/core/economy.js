@@ -1,5 +1,5 @@
 // ======================================
-// Экономика города: статистика, рынок ресурсов, календарь и дневной тик.
+// Экономика города: единая статистика, бюджетные ставки, рынок ресурсов, календарь и дневной тик.
 // ======================================
 
 let __lastProcessedEconomyDay = typeof day !== "undefined" ? day : 1;
@@ -9,106 +9,117 @@ function invalidateCityStats() {
     statsSig = -1;
 }
 
+function getEconomySignature() {
+    const rates = window.__mcBudgetRates || {};
+    const ratesSig = [
+        rates.tax_res ?? 8, rates.tax_com ?? 9, rates.tax_ind ?? 10, rates.tax_tr ?? 8,
+        rates.up_road ?? 100, rates.up_util ?? 100, rates.up_srv ?? 100, rates.up_tr ?? 100, rates.up_park ?? 100
+    ].join(",");
+    const shipsLen = typeof ships !== "undefined" ? ships.length : 0;
+    const railsSig = typeof rails !== "undefined" ? rails.length + ":" + rails.reduce((a, r) => a + r.points.length, 0) : "0";
+    const diff = typeof window.__mcDifficultyFactor === "function" ? window.__mcDifficultyFactor() : 1;
+    const transitSig = typeof window.__mcTransitSig === "function" ? window.__mcTransitSig() : "0";
+    return [
+        buildings.length, greens.length, roads.length, lots.length,
+        shipsLen, railsSig, transitSig, ratesSig, diff
+    ].join("|");
+}
+
+function theoTaxYield(ratePct, comfortMax) {
+    const r = Math.max(0, Math.min(20, ratePct));
+    if (r <= comfortMax) return r / 8;
+    const over = r - comfortMax;
+    const penalty = Math.max(0.25, 1 - over * 0.11);
+    return (r / 8) * penalty;
+}
+
+// Единый детальный расчёт бюджета (используется и в cityStats, и в модальном окне бюджета).
+function calcDetailedBudget() {
+    const E = window.computeEconomyTotals();
+    const rates = Object.assign({
+        tax_res: 8, tax_com: 9, tax_ind: 10, tax_tr: 8,
+        up_road: 100, up_util: 100, up_srv: 100, up_tr: 100, up_res: 100, up_park: 100
+    }, window.__mcBudgetRates || {});
+
+    const df = typeof window.__mcDifficultyFactor === "function" ? window.__mcDifficultyFactor() : 1;
+
+    const inc = {
+        res: Math.round(E.inc.res * theoTaxYield(rates.tax_res, 9) * df),
+        com: Math.round(E.inc.com * theoTaxYield(rates.tax_com, 10) * df),
+        ind: Math.round(E.inc.ind * theoTaxYield(rates.tax_ind, 11) * df),
+        tr:  Math.round(E.inc.tr  * theoTaxYield(rates.tax_tr, 10) * df)
+    };
+    const exp = {
+        road: Math.round(E.exp.road * rates.up_road / 100),
+        util: Math.round(E.exp.util * rates.up_util / 100),
+        srv:  Math.round(E.exp.srv  * rates.up_srv  / 100),
+        tr:   Math.round(E.exp.tr   * rates.up_tr   / 100),
+        res:  Math.round(E.exp.res),
+        park: Math.round(E.exp.park * rates.up_park / 100)
+    };
+
+    // Мягкий коэффициент эффективности снабжения и финансирования служб (0.85 .. 1.08)
+    const fundingEff = Math.max(0.75, Math.min(1.08, ((rates.up_util || 100) + (rates.up_srv || 100)) / 200));
+    const supplyRatio = E.activeConsumers > 0
+        ? (0.88 + 0.12 * (E.suppliedCount / E.activeConsumers)) * fundingEff
+        : 1;
+
+    const rawInc = inc.res + inc.com + inc.ind + inc.tr;
+    const totalInc = Math.round(rawInc * supplyRatio);
+    const totalExp = exp.road + exp.util + exp.srv + exp.tr + exp.res + exp.park;
+
+    return {
+        E,
+        inc,
+        exp,
+        supplyRatio,
+        totalInc,
+        totalExp,
+        net: totalInc - totalExp
+    };
+}
+
 function cityStats() {
-    const sig = buildings.length + ":" + greens.length + ":" + roads.length + ":" + lots.length;
+    const sig = getEconomySignature();
     if (stats && statsSig === sig) return stats;
-    const s = { pop: 0, jobs: 0, need: [0, 0, 0, 0], have: [0, 0, 0, 0], srvNeed: { med: 0, fire: 0, police: 0 }, srvHave: { med: 0, fire: 0, police: 0 }, upkeep: 0, tax: 0 };
-    const kind = { power: 0, water: 1, trash: 2 };
 
-    for (const b of buildings) {
-        const t = buildingTypes[b.type];
-        if (!t) continue;
-        const a = typeArea(t);
-        s.upkeep += t.upkeep || 1;
-        if (t.isResourceFacility) {
-            // Добыча, переработка и НПЗ не приносят автоматического налога:
-            // они дают расход (минус в экономике), а плюс даёт ручная продажа на рынке.
-            s.need[0] += 12;
-            s.need[2] += 8;
-            continue;
-        }
-        if (t.util) {
-            s.have[kind[t.util]] += t.out || Math.round(a * 0.45);
-            continue;
-        }
-        if (t.srv) {
-            s.srvHave[t.srv] = (s.srvHave[t.srv] || 0) + (t.cov || 180);
-            continue;
-        }
-        if (t.railStation === "pax") {
-            s.pop += t.popCap || 20;
-            s.jobs += t.jobsCap || 18;
-            s.have[3] += 18;
-            s.tax += 45;
-            continue;
-        }
-        if (t.railStation === "cargo") {
-            s.jobs += t.jobsCap || 45;
-            s.tax += 75;
-            continue;
-        }
-        const cat = b.cat || "res";
-        if (cat === "res") {
-            const cap = t.popCap || Math.max(4, Math.round(Math.pow(a, 0.75) * 0.65));
-            s.pop += cap;
-            s.need[0] += cap * 0.45;
-            s.need[1] += cap * 0.45;
-            s.need[2] += cap * 0.35;
-            s.need[3] += cap * 0.55;
-            s.upkeep += Math.round(cap * 0.35);
-        } else if (cat === "com") {
-            const cap = t.jobsCap || Math.max(4, Math.round(Math.pow(a, 0.72) * 0.4));
-            s.jobs += cap;
-            s.need[0] += cap * 1.1;
-            s.need[1] += cap * 0.7;
-            s.need[2] += cap * 0.65;
-            s.upkeep += Math.round(cap * 0.6);
-            s.tax += cap * 1.1;
-        } else {
-            const cap = t.jobsCap || Math.max(5, Math.round(Math.pow(a, 0.74) * 0.45));
-            s.jobs += cap;
-            s.need[0] += cap * 1.8;
-            s.need[1] += cap * 1.3;
-            s.need[2] += cap * 1.1;
-            s.need[3] += cap * 0.6;
-            s.upkeep += Math.round(cap * 0.85);
-            s.tax += cap * 2.4;
-        }
-    }
+    const db = calcDetailedBudget();
+    const E = db.E;
 
-    let satisfiedRatio = 1;
-    for (let i = 0; i < 4; i++) {
-        if (s.need[i] > 0 && s.have[i] < s.need[i]) {
-            satisfiedRatio -= (1 - s.have[i] / s.need[i]) * 0.25;
-        }
-    }
-    satisfiedRatio = Math.max(0.2, satisfiedRatio);
-    s.tax += s.pop * 0.65 * satisfiedRatio;
-
-    greens.forEach(g => {
-        const st = GREEN[g.style];
-        if (!st) return;
-        s.have[3] += (g.x1 - g.x0) * (g.y1 - g.y0) * st.rate;
-        s.upkeep += (g.x1 - g.x0) * (g.y1 - g.y0) * (st.upkeepPerPx || 0.001);
-    });
-    terr.forEach(tr => {
-        if (tr.kind === "beach") s.have[3] += tr.pts.length * 2.5;
-    });
-    roads.forEach(r => {
-        const rs = roadSettings[r.type];
-        if (!rs) return;
-        s.upkeep += Math.max(1, r.points.length - 1) * (rs.upkeep || 0.5);
-    });
+    const s = {
+        pop: E.pop,
+        jobs: E.jobs,
+        need: E.need.map(Math.round),
+        have: E.have.map(Math.round),
+        srvNeed: { med: 0, fire: 0, police: 0 },
+        srvHave: Object.assign({ med: 0, fire: 0, police: 0 }, E.srvHave),
+        tax: db.totalInc,
+        upkeep: db.totalExp,
+        avgTier: E.avgTier,
+        tierMap: E.tierMap,
+        suppliedCount: E.suppliedCount,
+        activeConsumers: E.activeConsumers
+    };
 
     const srvBase = Math.round((s.pop + s.jobs) * 0.4);
     s.srvNeed = { med: srvBase, fire: srvBase, police: srvBase };
-    s.have[3] = Math.round(s.have[3]);
-    s.need = s.need.map(Math.round);
-    s.tax = Math.round(s.tax);
-    s.upkeep = Math.round(s.upkeep);
     stats = s;
     statsSig = sig;
     return s;
+}
+
+function getUnifiedDailyBalance() {
+    const s = cityStats();
+    const d = calcDetailedBudget();
+    const resNet = (typeof lastResourceEconomics !== "undefined" && lastResourceEconomics)
+        ? (Number(lastResourceEconomics.netResDelta) || 0)
+        : 0;
+    const loan = typeof window.__mcLoan === "number" ? window.__mcLoan : 0;
+    const loanInterest = loan > 0 ? Math.round(loan * 0.003) : 0;
+    const income = s.tax;
+    const expense = s.upkeep + loanInterest;
+    const net = (income - expense) + resNet;
+    return { s, d, income, expense, resNet, loanInterest, net };
 }
 
 function stepResourceEconomyDay() {
@@ -261,21 +272,10 @@ function applyDailyEconomyTick() {
 
     invalidateCityStats();
     const resDelta = stepResourceEconomyDay();
-
-    if (typeof window.getUnifiedDailyBalance === "function") {
-        const u = window.getUnifiedDailyBalance();
-        const cityOnlyDelta = (u.income - u.expense);
-        budget += cityOnlyDelta + resDelta;
-        lastIncomeDelta = cityOnlyDelta + resDelta;
-    } else {
-        const s = cityStats();
-        const loanFee = (typeof window.__mcLoan === "number" && window.__mcLoan > 0)
-            ? Math.round(window.__mcLoan * 0.003)
-            : 0;
-        const baseCityDelta = (s.tax - s.upkeep) - loanFee;
-        budget += baseCityDelta + resDelta;
-        lastIncomeDelta = baseCityDelta + resDelta;
-    }
+    const u = getUnifiedDailyBalance();
+    const cityOnlyDelta = (u.income - u.expense);
+    budget += cityOnlyDelta + resDelta;
+    lastIncomeDelta = cityOnlyDelta + resDelta;
 
     if (typeof window.__mcOnNewDay === "function") {
         window.__mcOnNewDay();
@@ -296,6 +296,8 @@ setInterval(() => {
 
 window.cityStats = cityStats;
 window.invalidateCityStats = invalidateCityStats;
+window.calcDetailedBudget = calcDetailedBudget;
+window.getUnifiedDailyBalance = getUnifiedDailyBalance;
 window.stepResourceEconomyDay = stepResourceEconomyDay;
 window.totalRawStock = totalRawStock;
 window.totalIngotStock = totalIngotStock;
@@ -304,4 +306,4 @@ window.getCalendarDate = getCalendarDate;
 window.getMonthStartWeekdayIdx = getMonthStartWeekdayIdx;
 window.getSpecialDayNote = getSpecialDayNote;
 window.applyDailyEconomyTick = applyDailyEconomyTick;
-export { cityStats, invalidateCityStats, stepResourceEconomyDay, totalRawStock, totalIngotStock, sellMarketResource, getCalendarDate, getMonthStartWeekdayIdx, getSpecialDayNote, applyDailyEconomyTick };
+export { cityStats, invalidateCityStats, calcDetailedBudget, getUnifiedDailyBalance, stepResourceEconomyDay, totalRawStock, totalIngotStock, sellMarketResource, getCalendarDate, getMonthStartWeekdayIdx, getSpecialDayNote, applyDailyEconomyTick };
