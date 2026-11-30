@@ -6,18 +6,9 @@
 // 11. НАЧАЛО ДЕЙСТВИЯ
 // ======================================
 
-let renderRafId = null;
-let lastTwoMid = null;
-let lastPinchDist = null;
-let pinchActive = false;
-
-function scheduleRender() {
-    if (renderRafId !== null) return;
-    renderRafId = requestAnimationFrame(() => {
-        renderRafId = null;
-        render();
-    });
-}
+let lastTwoCenter = null;
+let lastTwoDist = null;
+let twoFingerZoomEnabled = false;
 
 function getPinchData() {
     const pts = Array.from(pointers.values());
@@ -38,9 +29,9 @@ function startPinch() {
     const data = getPinchData();
 
     pinchStartDistance = data.distance;
-    lastPinchDist = data.distance;
-    lastTwoMid = { x: data.clientX, y: data.clientY };
-    pinchActive = false;
+    lastTwoDist = data.distance;
+    lastTwoCenter = { x: data.clientX, y: data.clientY };
+    twoFingerZoomEnabled = false;
     pinchStartZoom = zoom;
 
     const world = screenToWorld(data.x, data.y);
@@ -65,7 +56,7 @@ function startPinch() {
 
     finishRoad();
     lastCell = null;
-    scheduleRender();
+    render();
 }
 
 let pointerStartScreen = null;
@@ -104,7 +95,7 @@ canvas.addEventListener("pointerdown", e => {
         if (b.kind === "land") {
             currentTerr = { kind: "land", r: r, color: b.color, pts: [w] };
             fillLandAt(w, r);
-            scheduleRender();
+            render();
             return;
         }
         if (terrainBlockedAt(w, r, b.kind)) {
@@ -119,7 +110,7 @@ canvas.addEventListener("pointerdown", e => {
                 near.x0 = near.pts[0].x - m; near.y0 = near.pts[0].y - m;
                 near.x1 = near.pts[0].x + m; near.y1 = near.pts[0].y + m;
                 currentTerr = near;
-                scheduleRender();
+                render();
                 return;
             }
         }
@@ -129,7 +120,7 @@ canvas.addEventListener("pointerdown", e => {
             x0: w.x - m, y0: w.y - m, x1: w.x + m, y1: w.y + m
         };
         terr.push(currentTerr);
-        scheduleRender();
+        render();
         return;
     }
 
@@ -141,20 +132,20 @@ canvas.addEventListener("pointerdown", e => {
         parkLast = w;
         currentPark = { points: [s] };
         parks.push(currentPark);
-        scheduleRender();
+        render();
         return;
     }
 
     if (selectedTool === "parklot" || selectedTool === "park" || (selectedTool === "road" && roadMode === "parklot")) {
         lotStart = hoverWorld;
         updateLotGhost(lotStart);
-        scheduleRender();
+        render();
         return;
     }
 
     if (selectedTool === "port") {
         window.__pendingPortWorld = hoverWorld;
-        scheduleRender();
+        render();
         return;
     }
 
@@ -173,7 +164,7 @@ canvas.addEventListener("pointerdown", e => {
     if (selectedTool === "resources" && resActionMode === "zone") {
         oreZoneStart = hoverWorld;
         updateOreZoneGhost(oreZoneStart);
-        scheduleRender();
+        render();
         return;
     }
 
@@ -182,7 +173,7 @@ canvas.addEventListener("pointerdown", e => {
         placing = true;
         syncQuickRotate();
         updateGhost(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
@@ -190,7 +181,7 @@ canvas.addEventListener("pointerdown", e => {
         erasing = true;
         lastErase = { x, y };
         eraseAt(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
@@ -218,7 +209,7 @@ canvas.addEventListener("pointermove", e => {
     hoverWorld = screenToWorld(x, y);
 
     if (!pointers.has(e.pointerId)) {
-        if (selectedTool === "terrain") scheduleRender();
+        if (selectedTool === "terrain") render();
         return;
     }
 
@@ -232,48 +223,43 @@ canvas.addEventListener("pointermove", e => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.size > 1) {
-        if (!lastPinchDist || lastPinchDist <= 0 || !lastTwoMid) return;
+        if (!lastTwoDist || lastTwoDist <= 0 || !lastTwoCenter) return;
 
         const d = getPinchData();
-        const midDx = d.clientX - lastTwoMid.x;
-        const midDy = d.clientY - lastTwoMid.y;
+        cameraX += d.clientX - lastTwoCenter.x;
+        cameraY += d.clientY - lastTwoCenter.y;
+        lastTwoCenter = { x: d.clientX, y: d.clientY };
 
-        // Параллельный сдвиг двумя пальцами без дёрганья масштаба
-        cameraX += midDx;
-        cameraY += midDy;
-        lastTwoMid = { x: d.clientX, y: d.clientY };
-
-        const distRatio = d.distance / lastPinchDist;
-        if (!pinchActive && Math.abs(distRatio - 1) > 0.05) {
-            pinchActive = true;
+        const scaleChange = Math.abs(d.distance - lastTwoDist) / lastTwoDist;
+        if (!twoFingerZoomEnabled && scaleChange > 0.08) {
+            twoFingerZoomEnabled = true;
         }
 
-        if (pinchActive && Math.abs(distRatio - 1) > 0.005) {
-            const prevZoom = zoom;
-            const nextZoom = Math.max(minZoom, Math.min(3, prevZoom * distRatio));
-            if (nextZoom !== prevZoom) {
-                const factor = nextZoom / prevZoom;
+        if (twoFingerZoomEnabled && scaleChange > 0.01) {
+            const oldZoom = zoom;
+            zoom = Math.max(minZoom, Math.min(3, zoom * (d.distance / lastTwoDist)));
+            if (zoom !== oldZoom) {
+                const factor = zoom / oldZoom;
                 cameraX = d.x - (d.x - cameraX) * factor;
                 cameraY = d.y - (d.y - cameraY) * factor;
-                zoom = nextZoom;
             }
-            lastPinchDist = d.distance;
+            lastTwoDist = d.distance;
         }
 
-        scheduleRender();
+        render();
         return;
     }
 
     if (selectedTool === "move") {
         cameraX += dx;
         cameraY += dy;
-        scheduleRender();
+        render();
         return;
     }
 
     if (placing) {
         updateGhost(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
@@ -291,7 +277,7 @@ canvas.addEventListener("pointermove", e => {
                 }, t.r);
             }
             t.pts.push(w);
-            scheduleRender();
+            render();
             return;
         }
         const last = t.pts[t.pts.length - 1];
@@ -301,7 +287,7 @@ canvas.addEventListener("pointermove", e => {
                 const m = t.r + 8;
                 t.x0 = Math.min(t.x0, w.x - m); t.y0 = Math.min(t.y0, w.y - m);
                 t.x1 = Math.max(t.x1, w.x + m); t.y1 = Math.max(t.y1, w.y + m);
-                scheduleRender();
+                render();
             }
         }
         return;
@@ -317,31 +303,31 @@ canvas.addEventListener("pointermove", e => {
             });
         }
         parkLast = w;
-        scheduleRender();
+        render();
         return;
     }
 
     if (oreZoneStart) {
         updateOreZoneGhost(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
     if (lotStart) {
         updateLotGhost(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
     if (drawingPipe && currentPipe) {
         continuePipe(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
     if (drawingRail && currentRail) {
         continueRail(hoverWorld);
-        scheduleRender();
+        render();
         return;
     }
 
@@ -362,7 +348,7 @@ canvas.addEventListener("pointermove", e => {
         path.forEach(c => continueRoad(cellCenter(c)));
 
         lastCell = cell;
-        scheduleRender();
+        render();
     }
 });
 
@@ -374,9 +360,9 @@ function stopDrawing(e) {
     pointers.delete(e.pointerId);
 
     if (pointers.size < 2) {
-        lastTwoMid = null;
-        lastPinchDist = null;
-        pinchActive = false;
+        lastTwoCenter = null;
+        lastTwoDist = null;
+        twoFingerZoomEnabled = false;
     }
 
     if (pointers.size === 0) {
@@ -467,7 +453,7 @@ function stopDrawing(e) {
         placing = false;
         syncQuickRotate();
         ghost = null;
-        scheduleRender();
+        render();
 
         if (currentPipe && currentPipe.points.length < 2) {
             const idx = pipes.indexOf(currentPipe);
