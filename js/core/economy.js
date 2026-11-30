@@ -4,6 +4,11 @@
 
 let __lastProcessedEconomyDay = typeof day !== "undefined" ? day : 1;
 
+function invalidateCityStats() {
+    stats = null;
+    statsSig = -1;
+}
+
 function cityStats() {
     const sig = buildings.length + ":" + greens.length + ":" + roads.length + ":" + lots.length;
     if (stats && statsSig === sig) return stats;
@@ -232,7 +237,6 @@ function getCalendarDate(dayNum) {
 }
 
 function getMonthStartWeekdayIdx(year, monthIdx) {
-    // Вычисляем день недели 1-го числа месяца с начала эпохи (Год 1, Январь, День 1 = Пн)
     let daysBefore = 0;
     const yearLen = GAME_MONTHS.reduce((acc, m) => acc + m.days, 0);
     daysBefore += (Math.max(1, year) - 1) * yearLen;
@@ -255,16 +259,27 @@ function applyDailyEconomyTick() {
     if (__lastProcessedEconomyDay === day) return;
     __lastProcessedEconomyDay = day;
 
-    const u = typeof window.getUnifiedDailyBalance === "function"
-        ? window.getUnifiedDailyBalance()
-        : null;
-    const s = u ? u.s : cityStats();
-    const loanFee = u ? u.loanInterest : ((typeof window.__mcLoan === "number" && window.__mcLoan > 0) ? Math.round(window.__mcLoan * 0.003) : 0);
-    const baseCityDelta = u ? (u.income - u.expense) : ((s.tax - s.upkeep) - loanFee);
-
-    budget += baseCityDelta;
+    invalidateCityStats();
     const resDelta = stepResourceEconomyDay();
-    lastIncomeDelta = baseCityDelta + resDelta;
+
+    if (typeof window.getUnifiedDailyBalance === "function") {
+        const u = window.getUnifiedDailyBalance();
+        const cityOnlyDelta = (u.income - u.expense);
+        budget += cityOnlyDelta + resDelta;
+        lastIncomeDelta = cityOnlyDelta + resDelta;
+    } else {
+        const s = cityStats();
+        const loanFee = (typeof window.__mcLoan === "number" && window.__mcLoan > 0)
+            ? Math.round(window.__mcLoan * 0.003)
+            : 0;
+        const baseCityDelta = (s.tax - s.upkeep) - loanFee;
+        budget += baseCityDelta + resDelta;
+        lastIncomeDelta = baseCityDelta + resDelta;
+    }
+
+    if (typeof window.__mcOnNewDay === "function") {
+        window.__mcOnNewDay();
+    }
 }
 
 setInterval(() => {
@@ -280,6 +295,7 @@ setInterval(() => {
 }, 250);
 
 window.cityStats = cityStats;
+window.invalidateCityStats = invalidateCityStats;
 window.stepResourceEconomyDay = stepResourceEconomyDay;
 window.totalRawStock = totalRawStock;
 window.totalIngotStock = totalIngotStock;
@@ -288,4 +304,4 @@ window.getCalendarDate = getCalendarDate;
 window.getMonthStartWeekdayIdx = getMonthStartWeekdayIdx;
 window.getSpecialDayNote = getSpecialDayNote;
 window.applyDailyEconomyTick = applyDailyEconomyTick;
-export { cityStats, stepResourceEconomyDay, totalRawStock, totalIngotStock, sellMarketResource, getCalendarDate, getMonthStartWeekdayIdx, getSpecialDayNote, applyDailyEconomyTick };
+export { cityStats, invalidateCityStats, stepResourceEconomyDay, totalRawStock, totalIngotStock, sellMarketResource, getCalendarDate, getMonthStartWeekdayIdx, getSpecialDayNote, applyDailyEconomyTick };
