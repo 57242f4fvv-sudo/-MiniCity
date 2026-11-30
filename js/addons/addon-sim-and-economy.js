@@ -1,6 +1,6 @@
 // ======================================
 // ES-модуль дополнений 1: настройки, день/ночь, отмена (Undo), автосейв,
-// цели, обучение, меню города, бюджет, статистика, спрос, теплокарты и погода.
+// цели, обучение, меню города, бюджет (в стиле TheoTown), статистика, спрос, теплокарты и погода.
 // ======================================
 
 (function(){
@@ -64,9 +64,11 @@ $('menu').addEventListener('click',e=>{if(e.target.closest('[data-size],.menu-sl
 (function(){
 const $=id=>document.getElementById(id),LS={g:k=>{try{return localStorage.getItem(k)}catch(e){return null}},s:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const C=Object.assign({weather:true,season:true,mini:true,sandbox:false,diff:1},JSON.parse(LS.g('mc_cfg2')||'{}'));const sv=()=>LS.s('mc_cfg2',JSON.stringify(C));
-let tax=+LS.g('mc_tax')||10,loan=+LS.g('mc_loan')||0;
-setInterval(()=>{if(typeof window.__syncedLoan==='number'){loan=window.__syncedLoan;window.__syncedLoan=null}},400);const DN=['Лёгкая','Обычная','Жёсткая'],DF=[1.15,1,.85],DE=[.6,1,1.6];
-const _cs=cityStats;cityStats=function(){const s=_cs();return Object.assign({},s,{tax:Math.round(s.tax*tax/10*DF[C.diff])})};
+let loan=+LS.g('mc_loan')||0;
+setInterval(()=>{if(typeof window.__syncedLoan==='number'){loan=window.__syncedLoan;window.__syncedLoan=null}},400);
+const DN=['Лёгкая','Обычная','Жёсткая'],DF=[1.15,1,.85],DE=[.6,1,1.6];
+window.__mcDifficultyFactor = () => DF[C.diff] || 1;
+
 function modal(t,h,f){$('mcTitle').textContent=t;$('mcBody').innerHTML=h;$('mcFoot').innerHTML='';(f||[]).forEach(b=>{const e=document.createElement('button');e.textContent=b[0];e.style.flex=1;e.onclick=b[1];$('mcFoot').appendChild(e)});$('mcModal').classList.remove('hidden')}
 const log=[],hist=[];function note(m){log.unshift({d:day,m});if(log.length>60)log.pop();showToast(m)}
 /* ---- меню города ---- */
@@ -74,30 +76,50 @@ const old=$('settingsBtn').onclick;
 function hub(){modal('Меню города','<div class="mc-grid"><button id="h1">💰 Бюджет</button><button id="h2">📈 Статистика</button><button id="h3">📰 Журнал</button><button id="h4">📸 Фото города</button><button id="h5">⚙️ Основные</button><button id="h6">🌦 Эффекты</button></div><div class="mc-row"><div>Сложность<small>Влияет на доход и события</small></div><button id="hd">'+DN[C.diff]+'</button></div><div class="mc-row"><div>Песочница<small>Бесконечные деньги, без событий</small></div><button id="hs" class="'+(C.sandbox?'active':'')+'">'+(C.sandbox?'Вкл':'Выкл')+'</button></div>');
 $('h1').onclick=budget_;$('h2').onclick=stats_;$('h3').onclick=()=>modal('Журнал',log.map(l=>'<div class="mc-row">День '+l.d+': '+l.m+'</div>').join('')||'<div class="mc-row">Пока пусто</div>');
 $('h4').onclick=()=>{canvas.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='mini-city.png';a.click()})};
-$('h5').onclick=old;$('h6').onclick=fx_;$('hd').onclick=()=>{C.diff=(C.diff+1)%3;sv();$('hd').textContent=DN[C.diff]};
+$('h5').onclick=old;$('h6').onclick=fx_;$('hd').onclick=()=>{C.diff=(C.diff+1)%3;sv();$('hd').textContent=DN[C.diff];stats=null;statsSig=-1;updateSimBar()};
 $('hs').onclick=()=>{C.sandbox=!C.sandbox;sv();$('hs').classList.toggle('active',C.sandbox);$('hs').textContent=C.sandbox?'Вкл':'Выкл'}}
 $('settingsBtn').onclick=hub;
 function fx_(){const r=(k,t)=>'<div class="mc-row"><div>'+t+'</div><button data-k="'+k+'" class="'+(C[k]?'active':'')+'">'+(C[k]?'Вкл':'Выкл')+'</button></div>';modal('Эффекты',r('weather','Погода (дождь, снег)')+r('season','Цвета сезонов')+r('mini','Мини-карта'));
 $('mcBody').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;C[k]=!C[k];sv();b.classList.toggle('active',C[k]);b.textContent=C[k]?'Вкл':'Выкл'})}
-/* ---- бюджет ---- */
-const BUDGET_RATES = Object.assign({
-    tax_res: 100,
-    tax_com: 100,
-    tax_ind: 100,
-    tax_tr:  100,
-    up_road: 100,
+
+/* ---- бюджет в стиле TheoTown (налоги в % по зонам + финансирование служб в %) ---- */
+const DEFAULT_RATES = {
+    tax_res: 8,   // норма TheoTown: 7-9%
+    tax_com: 9,   // норма TheoTown: 8-10%
+    tax_ind: 10,  // норма TheoTown: 9-11%
+    tax_tr:  8,
+    up_road: 100, // финансирование 50-150%
     up_util: 100,
     up_srv:  100,
     up_tr:   100,
-    up_res:  100,
+    up_res:  100, // НПЗ и добыча: 100% без изменений
     up_park: 100
-}, JSON.parse(LS.g('mc_budget_rates') || '{}'));
+};
+const rawRates = JSON.parse(LS.g('mc_budget_rates') || '{}');
+// Миграция со старых процентов (если стояли 100% на налогах -> переводим в 8/9/10%)
+if (rawRates.tax_res > 25) rawRates.tax_res = 8;
+if (rawRates.tax_com > 25) rawRates.tax_com = 9;
+if (rawRates.tax_ind > 25) rawRates.tax_ind = 10;
+if (rawRates.tax_tr  > 25) rawRates.tax_tr  = 8;
+
+const BUDGET_RATES = Object.assign({}, DEFAULT_RATES, rawRates);
+window.__mcBudgetRates = BUDGET_RATES;
 
 function saveBudgetRates() {
     LS.s('mc_budget_rates', JSON.stringify(BUDGET_RATES));
     stats = null;
     statsSig = -1;
     updateSimBar();
+}
+
+// Эффективность сбора налога по кривой TheoTown:
+// до комфортного порога растёт линейно, выше порога — падает от недовольства/бегства
+function theoTaxYield(ratePct, comfortMax) {
+    const r = Math.max(0, Math.min(20, ratePct));
+    if (r <= comfortMax) return r / 8;
+    const over = r - comfortMax;
+    const penalty = Math.max(0.25, 1 - over * 0.11);
+    return (r / 8) * penalty;
 }
 
 function calcDetailedBudget() {
@@ -110,6 +132,7 @@ function calcDetailedBudget() {
         const a = typeArea(t);
         const up = t.upkeep || 1;
         if (t.isResourceFacility) {
+            // НПЗ и ресурсные объекты не трогаем
             baseResUp += up;
         } else if (t.util) {
             baseUtilUp += up;
@@ -117,21 +140,22 @@ function calcDetailedBudget() {
             baseSrvUp += up;
         } else if (t.railStation) {
             baseTrUp += up;
-            baseTrTax += t.railStation === 'cargo' ? 75 : 45;
+            baseTrTax += t.railStation === 'cargo' ? 85 : 55;
         } else {
             const cat = b.cat || 'res';
             if (cat === 'res') {
                 const cap = t.popCap || Math.max(4, Math.round(Math.pow(a, 0.75) * 0.65));
-                baseResTax += cap * 0.65;
-                baseParkUp += up + Math.round(cap * 0.35);
+                baseResTax += cap * 1.15;
+                baseParkUp += up + Math.round(cap * 0.22);
             } else if (cat === 'com') {
                 const cap = t.jobsCap || Math.max(4, Math.round(Math.pow(a, 0.72) * 0.4));
-                baseComTax += cap * 1.1;
-                baseParkUp += up + Math.round(cap * 0.6);
+                baseComTax += cap * 1.9;
+                baseParkUp += up + Math.round(cap * 0.35);
             } else {
+                // Промзона: основной источник дохода на старте и в мидгейме
                 const cap = t.jobsCap || Math.max(5, Math.round(Math.pow(a, 0.74) * 0.45));
-                baseIndTax += cap * 2.4;
-                baseParkUp += up + Math.round(cap * 0.85);
+                baseIndTax += cap * 3.4;
+                baseParkUp += up + Math.round(cap * 0.3);
             }
         }
     }
@@ -145,54 +169,65 @@ function calcDetailedBudget() {
         if (st) baseParkUp += (g.x1 - g.x0) * (g.y1 - g.y0) * (st.upkeepPerPx || 0.001);
     });
 
+    const df = DF[C.diff] || 1;
     const inc = {
-        res: Math.round(baseResTax * BUDGET_RATES.tax_res / 100),
-        com: Math.round(baseComTax * BUDGET_RATES.tax_com / 100),
-        ind: Math.round(baseIndTax * BUDGET_RATES.tax_ind / 100),
-        tr:  Math.round(baseTrTax  * BUDGET_RATES.tax_tr  / 100)
+        res: Math.round(baseResTax * theoTaxYield(BUDGET_RATES.tax_res, 9) * df),
+        com: Math.round(baseComTax * theoTaxYield(BUDGET_RATES.tax_com, 10) * df),
+        ind: Math.round(baseIndTax * theoTaxYield(BUDGET_RATES.tax_ind, 11) * df),
+        tr:  Math.round(baseTrTax  * theoTaxYield(BUDGET_RATES.tax_tr, 10) * df)
     };
     const exp = {
         road: Math.round(baseRoadUp * BUDGET_RATES.up_road / 100),
         util: Math.round(baseUtilUp * BUDGET_RATES.up_util / 100),
         srv:  Math.round(baseSrvUp  * BUDGET_RATES.up_srv  / 100),
         tr:   Math.round(baseTrUp   * BUDGET_RATES.up_tr   / 100),
-        res:  Math.round(baseResUp  * BUDGET_RATES.up_res  / 100),
+        res:  Math.round(baseResUp), // НПЗ и добыча без изменений
         park: Math.round(baseParkUp * BUDGET_RATES.up_park / 100)
     };
     const totalInc = inc.res + inc.com + inc.ind + inc.tr;
     const totalExp = exp.road + exp.util + exp.srv + exp.tr + exp.res + exp.park;
     return { inc, exp, totalInc, totalExp, net: totalInc - totalExp };
 }
+window.calcDetailedBudget = calcDetailedBudget;
 
 function budget_() {
     const d = calcDetailedBudget();
-    const rowSlider = (key, title, val, sign, color) => `
+    const taxRow = (key, title, normHint, val) => `
+        <div class="mc-row" style="flex-direction:column;align-items:stretch;gap:4px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <span>${title} (<b id="lbl_${key}">${BUDGET_RATES[key]}%</b>) <small style="display:inline;color:#9ca3af">норма ${normHint}</small></span>
+                <b id="val_${key}" style="color:#7ac789">+$${val}</b>
+            </div>
+            <input type="range" min="0" max="20" step="1" value="${BUDGET_RATES[key]}" data-bkey="${key}" style="width:100%">
+        </div>`;
+
+    const expRow = (key, title, val) => `
         <div class="mc-row" style="flex-direction:column;align-items:stretch;gap:4px">
             <div style="display:flex;justify-content:space-between;align-items:center">
                 <span>${title} (<b id="lbl_${key}">${BUDGET_RATES[key]}%</b>)</span>
-                <b id="val_${key}" style="color:${color}">${sign}$${val}</b>
+                <b id="val_${key}" style="color:#e07a7a">−$${val}</b>
             </div>
-            <input type="range" min="0" max="200" step="5" value="${BUDGET_RATES[key]}" data-bkey="${key}" style="width:100%">
+            <input type="range" min="50" max="150" step="5" value="${BUDGET_RATES[key]}" data-bkey="${key}" style="width:100%">
         </div>`;
 
     const html = `
         <div class="mc-row">
-            <div><b>Итого в день</b><small>Доходы − Расходы</small></div>
+            <div><b>Баланс в день (TheoTown)</b><small>Выше нормы налога падает рост и сбор</small></div>
             <b id="bud_net" style="color:${d.net >= 0 ? '#7ac789' : '#e07a7a'}">${d.net >= 0 ? '+' : '−'}$${Math.abs(d.net)}</b>
         </div>
-        <div style="font-weight:700;color:#7ac789;margin-top:4px">➕ ДОХОДЫ (Налоги) · <span id="bud_inc">+$${d.totalInc}</span></div>
-        ${rowSlider('tax_res', 'Жилые зоны (подоходный)', d.inc.res, '+', '#7ac789')}
-        ${rowSlider('tax_com', 'Коммерция (торговый)', d.inc.com, '+', '#7ac789')}
-        ${rowSlider('tax_ind', 'Промзона (корпоративный)', d.inc.ind, '+', '#7ac789')}
-        ${rowSlider('tax_tr',  'Транспорт и станции', d.inc.tr, '+', '#7ac789')}
+        <div style="font-weight:700;color:#7ac789;margin-top:4px">➕ НАЛОГИ ПО ЗОНАМ · <span id="bud_inc">+$${d.totalInc}</span></div>
+        ${taxRow('tax_res', 'Жилые зоны', '7–9%', d.inc.res)}
+        ${taxRow('tax_com', 'Коммерция', '8–10%', d.inc.com)}
+        ${taxRow('tax_ind', 'Промзона', '9–11%', d.inc.ind)}
+        ${taxRow('tax_tr',  'Транспорт и порт', '8–10%', d.inc.tr)}
 
-        <div style="font-weight:700;color:#e07a7a;margin-top:6px">➖ РАСХОДЫ (Содержание) · <span id="bud_exp">−$${d.totalExp}</span></div>
-        ${rowSlider('up_road', 'Дороги и парковки', d.exp.road, '−', '#e07a7a')}
-        ${rowSlider('up_util', 'Коммуналка (свет/вода/ТБО)', d.exp.util, '−', '#e07a7a')}
-        ${rowSlider('up_srv',  'Городские службы', d.exp.srv, '−', '#e07a7a')}
-        ${rowSlider('up_tr',   'Ж/Д и транспорт', d.exp.tr, '−', '#e07a7a')}
-        ${rowSlider('up_res',  'Добыча и НПЗ', d.exp.res, '−', '#e07a7a')}
-        ${rowSlider('up_park', 'ЖКХ, парки и благоустройство', d.exp.park, '−', '#e07a7a')}
+        <div style="font-weight:700;color:#e07a7a;margin-top:6px">➖ ФИНАНСИРОВАНИЕ СЛУЖБ · <span id="bud_exp">−$${d.totalExp}</span></div>
+        ${expRow('up_road', 'Дороги', d.exp.road)}
+        ${expRow('up_util', 'Свет, вода и ТБО', d.exp.util)}
+        ${expRow('up_srv',  'Пожарные, медики, полиция', d.exp.srv)}
+        ${expRow('up_tr',   'Ж/Д и транспорт', d.exp.tr)}
+        ${expRow('up_park', 'Парки и ЖКХ', d.exp.park)}
+        <div class="mc-row"><div>Добыча и НПЗ<small>Фиксированное содержание</small></div><b style="color:#e07a7a">−$${d.exp.res}</b></div>
 
         <div class="mc-row" style="margin-top:4px">
             <div>Кредит<small>0.3% в день</small></div>
@@ -200,7 +235,7 @@ function budget_() {
         </div>
     `;
 
-    modal('Подробный бюджет', html, [
+    modal('Бюджет города', html, [
         ['Взять $10 000', () => { loan += 1e4; budget += 1e4; LS.s('mc_loan', loan); updateSimBar(); budget_(); }],
         ['Вернуть $5 000', () => { const p = Math.min(5000, loan, budget); loan -= p; budget -= p; LS.s('mc_loan', loan); updateSimBar(); budget_(); }]
     ]);
@@ -215,7 +250,7 @@ function budget_() {
             const mapVal = {
                 tax_res: ['+', nd.inc.res], tax_com: ['+', nd.inc.com], tax_ind: ['+', nd.inc.ind], tax_tr: ['+', nd.inc.tr],
                 up_road: ['−', nd.exp.road], up_util: ['−', nd.exp.util], up_srv: ['−', nd.exp.srv],
-                up_tr: ['−', nd.exp.tr], up_res: ['−', nd.exp.res], up_park: ['−', nd.exp.park]
+                up_tr: ['−', nd.exp.tr], up_park: ['−', nd.exp.park]
             }[k];
             $('val_' + k).textContent = mapVal[0] + '$' + mapVal[1];
             $('bud_inc').textContent = '+$' + nd.totalInc;
@@ -230,9 +265,13 @@ function budget_() {
 function rating(){const s=cityStats(),g=JSON.parse(LS.g('mc_goals')||'[]').length;return Math.min(100,Math.round(s.pop/20+(s.tax>s.upkeep?15:0)+['med','fire','police'].filter(k=>s.srvHave[k]>=s.srvNeed[k]&&s.srvNeed[k]>0).length*8+g*4))}
 function stats_(){modal('Статистика · рейтинг '+rating()+'/100','<div class="mc-row">Население — синий, деньги — жёлтый</div><canvas id="gc" width="360" height="150"></canvas>');const c=$('gc').getContext('2d');if(hist.length<2)return;
 [['p','#60a5fa'],['m','#fbbf24']].forEach(([k,col])=>{const v=hist.map(h=>h[k]),mx=Math.max(...v,1),mn=Math.min(...v,0);c.strokeStyle=col;c.lineWidth=2;c.beginPath();v.forEach((y,i)=>{const X=i/(v.length-1)*350+5,Y=140-(y-mn)/(mx-mn||1)*125;i?c.lineTo(X,Y):c.moveTo(X,Y)});c.stroke()})}
-/* ---- спрос R/C/I ---- */
+/* ---- спрос R/C/I (с учётом налогов по зонам, как в TheoTown) ---- */
 function demand(){const s=cityStats();let cj=0,ij=0;for(const b of buildings){const t=buildingTypes[b.type];if(!t||t.util||t.srv||t.isResourceFacility)continue;if(b.cat==='com')cj+=t.jobsCap||45;else if(b.cat==='ind')ij+=t.jobsCap||18}
-const cl=v=>Math.max(.05,Math.min(1,v)),R=cl(.5+(s.jobs-s.pop)/(s.jobs+s.pop+1)),Co=cl(.5+(s.pop*.25-cj)/(s.pop*.5+50)),I=cl(.5+(s.pop*.3-ij)/(s.pop*.6+50));
+const taxMod=(rate,norm)=>Math.max(-0.35,Math.min(0.25,(norm-rate)*0.06));
+const cl=v=>Math.max(.05,Math.min(1,v));
+const R=cl(.5+(s.jobs-s.pop)/(s.jobs+s.pop+1)+taxMod(BUDGET_RATES.tax_res,8));
+const Co=cl(.5+(s.pop*.25-cj)/(s.pop*.5+50)+taxMod(BUDGET_RATES.tax_com,9));
+const I=cl(.5+(s.pop*.3-ij)/(s.pop*.6+50)+taxMod(BUDGET_RATES.tax_ind,10));
 const bar=(n,v,c)=>'<div class="dm"><i><b style="height:'+Math.round(v*100)+'%;background:'+c+'"></b></i>'+n+'</div>';$('demandBox2').innerHTML=bar('Ж',R,'#4ade80')+bar('К',Co,'#60a5fa')+bar('П',I,'#f87171')}
 /* ---- тепловые карты ---- */
 let heat='none';const HM=[['none','Тепло: выкл'],['pol','Загрязнение'],['noise','Шум'],['val','Цена земли']];
@@ -261,7 +300,8 @@ let last=day;const NAMES=['Свет','Вода','Мусор','Уют'];
 function newDay(){const s=cityStats();hist.push({p:s.pop,m:Math.round(budget)});if(hist.length>150)hist.shift();
 if(C.sandbox){budget=Math.max(budget,1e7);return}
 if(loan>0)budget-=Math.round(loan*.003);
-if(s.pop>30&&Math.random()<.04*DE[C.diff]*(tax>15?1.6:1)){const E=[['🔥 Пожар','fire',1200],['🚨 Волна преступности','police',900],['🤒 Вспышка болезни','med',1000]],e=E[Math.floor(Math.random()*3)];
+const highTax = BUDGET_RATES.tax_res > 11 || BUDGET_RATES.tax_com > 12 || BUDGET_RATES.tax_ind > 13;
+if(s.pop>30&&Math.random()<.04*DE[C.diff]*(highTax?1.6:1)){const E=[['🔥 Пожар','fire',1200],['🚨 Волна преступности','police',900],['🤒 Вспышка болезни','med',1000]],e=E[Math.floor(Math.random()*3)];
 if(s.srvHave[e[1]]>=Math.max(1,s.srvNeed[e[1]]))note('✅ '+e[0]+' быстро остановлена службами');else{const l=Math.round(e[2]*(.6+Math.random()));budget-=l;note(e[0]+'! Потери $'+l+'. Нужно больше служб')}}
 if(day%10===0){const i=[0,1,2,3].find(i=>s.have[i]<s.need[i]);if(i!==undefined)note('💡 Не хватает: '+NAMES[i].toLowerCase());else if(s.jobs<s.pop*.7)note('💡 Мало рабочих мест — строй коммерцию и промзону')}}
 setInterval(()=>{if(day!==last){last=day;newDay()}tint();drawHeat();drawMini()},500);
