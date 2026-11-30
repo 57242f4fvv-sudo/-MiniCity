@@ -1,827 +1,735 @@
-:root {
-    --bg: #1e1f22;
-    --bar: #16171a;
-    --panel: #25262a;
-    --subpanel: #2c2e33;
-    --btn: #32343a;
-    --btn-border: #454850;
-    --accent: #3b82f6;
-    --accent-border: #60a5fa;
-    --text: #eceef2;
-    --text-muted: #9aa0aa;
-    --ground: #3d6b35;
-    color-scheme: dark;
-    box-sizing: border-box;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: #111214;
-}
-html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
-* { box-sizing: border-box; touch-action: none; }
+/* ======================================
+   Mini City — минималистичный стиль интерфейса (css/style.css)
+   Строгие рамки, плоские панели, компактные размеры, без тяжёлых теней и лишнего декора.
+   ====================================== */
 
-body {
-    margin: 0 auto;
-    height: 100%;
-    max-width: 480px;
+:root {
+    --bg: #0f1115;
+    --panel: rgba(18, 21, 27, 0.92);
+    --panel-elev: rgba(24, 28, 36, 0.96);
+    --border: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.24);
+    --text: #e6e9ef;
+    --muted: #939ba8;
+    --accent: #6ec284;
+    --accent-bg: rgba(110, 194, 132, 0.14);
+    --warn: #e5b55c;
+    --danger: #df7676;
+    --radius: 5px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
     width: 100%;
-    display: flex;
-    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    overflow: hidden;
-    border-left: 1px solid #2c2e33;
-    border-right: 1px solid #2c2e33;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 12px;
+    line-height: 1.3;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
-header, #simbar, #toolbar, #bottom, .subbar { flex-shrink: 0; }
+.hidden {
+    display: none !important;
+}
 
-/* Верхняя компактная шапка */
+/* Верхняя шапка */
 header {
-    height: 36px;
-    background: var(--bar);
-    border-bottom: 1px solid #2d2f34;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 10px;
-    font-weight: 700;
-    font-size: 14px;
-    letter-spacing: 0.4px;
+    gap: 6px;
+    padding: calc(4px + var(--safe-top)) 8px 4px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
 }
+
 .hdr-left {
     display: flex;
     align-items: center;
     gap: 6px;
-}
-.hdr-badge {
-    font-size: 11px;
     font-weight: 600;
-    background: #27292e;
-    color: var(--text-muted);
-    border: 1px solid #383b42;
-    padding: 1px 6px;
-    border-radius: 5px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
 }
+
+.hdr-badge {
+    padding: 1px 5px;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
 .hdr-right {
     display: flex;
     align-items: center;
     gap: 4px;
-}
-.hdr-right button {
-    padding: 3px 7px;
-    font-size: 11px;
-    border-radius: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 
-/* Статус-бар экономики и времени */
+.hdr-right::-webkit-scrollbar {
+    display: none;
+}
+
+/* Базовые минималистичные кнопки */
+button,
+.mc-chip,
+.menu-slot-btn,
+#mcFoot button,
+#mcBody button {
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--panel-elev);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    box-shadow: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+button:hover,
+.mc-chip:hover,
+#mcFoot button:hover,
+#mcBody button:hover {
+    border-color: var(--border-strong);
+    background: rgba(34, 39, 49, 0.98);
+}
+
+button:active,
+.mc-chip:active,
+#mcFoot button:active,
+#mcBody button:active {
+    transform: translateY(0.5px);
+}
+
+button.active,
+.mc-chip.active,
+#mcBody button.active {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+button:disabled {
+    opacity: 0.38;
+    cursor: default;
+}
+
+button svg {
+    width: 12px;
+    height: 12px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    display: block;
+}
+
+/* Панель симуляции и показателей */
 #simbar {
+    position: fixed;
+    top: calc(31px + var(--safe-top));
+    left: 0;
+    right: 0;
+    z-index: 25;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 7px;
-    background: #1c1d20;
-    border-bottom: 1px solid #2c2e33;
-    font-size: 11.5px;
+    padding: 5px 8px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
 }
+
 .sim-top-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 5px;
+    gap: 6px;
 }
+
 .sim-stats {
     display: flex;
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
-    flex: 1;
-    min-width: 0;
 }
+
+.stat-pill,
+.cal-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+}
+
+#hudMoney {
+    color: #e9c46a;
+}
+
+#hudIncome {
+    color: var(--accent);
+}
+
+#hudWorldTrade {
+    color: var(--muted);
+}
+
+.cal-pill {
+    padding: 2px 7px;
+}
+
 .sim-speeds {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 3px;
-    width: 100%;
 }
+
 .sim-speeds button {
-    padding: 3px 6px;
-    font-size: 11px;
-    border-radius: 5px;
-    flex: 1;
-    text-align: center;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    min-width: 24px;
 }
-.cal-pill {
-    background: #232c3d;
-    border: 1px solid #45689e;
-    color: #dbeafe;
-    border-radius: 5px;
+
+/* Полоса фильтров */
+#filterbar {
+    position: fixed;
+    top: calc(81px + var(--safe-top));
+    left: 0;
+    right: 0;
+    z-index: 24;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: rgba(15, 17, 21, 0.78);
+    border-bottom: 1px solid var(--border);
+}
+
+#filterbar:empty {
+    display: none;
+}
+
+#filterbar::-webkit-scrollbar {
+    display: none;
+}
+
+.mc-chip {
     padding: 2px 7px;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
-    white-space: nowrap;
-}
-.cal-pill:hover {
-    background: #2c3a52;
-}
-.stat-pill {
-    background: #26282c;
-    border: 1px solid #363940;
-    border-radius: 5px;
-    padding: 2px 6px;
-    white-space: nowrap;
-    font-weight: 600;
-}
-.res-zone-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 6px;
-    border-radius: 5px;
-    font-size: 11px;
-    font-weight: 600;
-    background: #24262b;
-    border: 1px solid #3a3d46;
-    color: #e4e7ec;
-    white-space: nowrap;
+    font-size: 10.5px;
+    border-radius: 4px;
 }
 
-/* Основная панель инструментов */
+/* Панель инструментов */
 #toolbar {
-    display: flex;
-    gap: 4px;
-    padding: 5px 6px;
-    background: var(--panel);
-    border-bottom: 1px solid #32343a;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-#toolbar, #toolbar button { touch-action: pan-x; }
-
-button {
-    background: var(--btn);
-    color: var(--text);
-    border: 1px solid var(--btn-border);
-    border-radius: 6px;
-    padding: 5px 8px;
-    white-space: nowrap;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.12s ease, border-color 0.12s ease;
-}
-button:active { opacity: 0.85; }
-button.active {
-    background: var(--accent);
-    border-color: var(--accent-border);
-    color: #ffffff;
-}
-
-/* Подпанель выбранного инструмента */
-.subbar {
+    position: fixed;
+    top: calc(107px + var(--safe-top));
+    left: 0;
+    right: 0;
+    z-index: 23;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 6px;
-    background: var(--subpanel);
-    border-bottom: 1px solid #383b42;
+    gap: 3px;
+    padding: 4px 8px;
     overflow-x: auto;
     scrollbar-width: none;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
 }
-.subbar.hidden { display: none; }
-.subbar, .subbar button, .subbar input { touch-action: pan-x; }
-.subbar button { padding: 4px 7px; font-size: 11.5px; }
 
-.brush-wrap {
+#toolbar::-webkit-scrollbar {
+    display: none;
+}
+
+#toolbar button {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    background: #232529;
-    border: 1px solid #3d4047;
-    border-radius: 6px;
-    padding: 3px 7px;
-    font-size: 11.5px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.brush-wrap input[type="range"] {
-    width: 72px;
-    accent-color: var(--accent);
-}
-.srv-sep { opacity: 0.35; padding: 0 2px; font-size: 12px; }
-
-#map {
-    display: block;
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    background: var(--ground);
-}
-
-/* Компактная нижняя панель */
-#bottom {
-    height: 40px;
-    background: var(--bar);
-    border-top: 1px solid #2d2f34;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0 6px;
     gap: 4px;
+    padding: 4px 7px;
+    font-size: 11px;
+    border-radius: var(--radius);
 }
-#bottom button { padding: 5px 8px; font-size: 11.5px; }
 
-/* Календарь города */
-#calendarModal {
+#toolbar button i {
+    font-style: normal;
+    font-size: 12px;
+    line-height: 1;
+}
+
+/* Подпанели выбора */
+.subbar {
+    position: fixed;
+    top: calc(137px + var(--safe-top));
+    left: 0;
+    right: 0;
+    z-index: 22;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: rgba(18, 21, 27, 0.88);
+    border-bottom: 1px solid var(--border);
+}
+
+.subbar::-webkit-scrollbar {
+    display: none;
+}
+
+.subbar button {
+    padding: 3px 7px;
+    font-size: 10.5px;
+}
+
+/* Холст карты и оверлеи */
+#mapWrap {
     position: fixed;
     inset: 0;
-    z-index: 26;
-    background: rgba(0, 0, 0, 0.68);
+    z-index: 1;
+    overflow: hidden;
+    background: #14181f;
+}
+
+#map {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+}
+
+#nightOverlay,
+#seasonTint {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease, background-color 0.4s ease;
+}
+
+#nightOverlay {
+    background: #070b14;
+    opacity: 0;
+}
+
+#heatCv,
+#fxCv {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Шкалы спроса */
+#demandBox,
+#demandBox2 {
+    position: absolute;
+    left: 8px;
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    padding: 4px 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    pointer-events: none;
+}
+
+#demandBox {
+    bottom: calc(46px + var(--safe-bottom));
+}
+
+#demandBox2 {
+    bottom: calc(46px + var(--safe-bottom));
+    left: auto;
+    right: 8px;
+}
+
+.dm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 9.5px;
+    color: var(--muted);
+}
+
+.dm i {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    width: 6px;
+    height: 28px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.dm i b {
+    display: block;
+    width: 100%;
+    transition: height 0.2s ease;
+}
+
+/* Мини-карта и подсказки */
+#miniMap {
+    position: absolute;
+    right: 8px;
+    bottom: calc(92px + var(--safe-bottom));
+    z-index: 12;
+    width: 84px;
+    height: 84px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: #1d241c;
+    display: none;
+}
+
+#quickRotateBtn {
+    position: absolute;
+    right: 8px;
+    bottom: calc(184px + var(--safe-bottom));
+    z-index: 12;
+}
+
+#heatLegend,
+#buildPreviewHint {
+    position: absolute;
+    top: calc(144px + var(--safe-top));
+    left: 8px;
+    z-index: 12;
+    padding: 3px 7px;
+    font-size: 10.5px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    pointer-events: none;
+}
+
+#toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(48px + var(--safe-bottom));
+    transform: translateX(-50%);
+    z-index: 40;
+    max-width: calc(100vw - 24px);
+    padding: 5px 10px;
+    font-size: 11.5px;
+    color: var(--text);
+    background: var(--panel-elev);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+#toast.show,
+#toast:not(:empty) {
+    opacity: 1;
+}
+
+/* Нижняя панель */
+#bottom {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 5px 8px calc(5px + var(--safe-bottom));
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+}
+
+#bottom button {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 6px;
+    font-size: 11px;
+}
+
+/* Модальные окна */
+#saveModal,
+#calendarModal,
+#marketModal,
+#mcModal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 14px;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.62);
 }
-#calendarModal.hidden { display: none; }
-#calendarModal, #calendarModal * { touch-action: manipulation; }
+
+.modal-card {
+    width: 100%;
+    max-width: 380px;
+    max-height: 82vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    background: var(--panel-elev);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+}
+
+.modal-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+    font-size: 12.5px;
+}
+
+.modal-hdr button {
+    padding: 2px 6px;
+    font-size: 11px;
+}
+
+.modal-row,
+.mc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 2px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+}
+
+.modal-row:last-child,
+.mc-row:last-child {
+    border-bottom: none;
+}
+
+.mc-row small,
+.modal-slot-info {
+    display: block;
+    color: var(--muted);
+    font-size: 10.5px;
+}
+
+.mc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 4px 0;
+}
+
+input[type="range"] {
+    accent-color: var(--accent);
+    height: 16px;
+    cursor: pointer;
+}
+
+input[type="text"] {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 7px;
+    font-size: 11.5px;
+}
+
+/* Календарь */
+.cal-summary-box {
+    padding: 6px 8px;
+    font-size: 11px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
 .cal-header-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    background: #1c1d20;
-    border: 1px solid #363940;
-    border-radius: 7px;
-    padding: 6px 8px;
 }
+
 .cal-month-title {
-    font-weight: 700;
-    font-size: 13px;
-    color: #f3f4f6;
-    text-align: center;
-    flex: 1;
+    font-weight: 600;
+    font-size: 12px;
 }
-.cal-weekdays {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 3px;
-    text-align: center;
-    font-size: 10.5px;
-    font-weight: 700;
-    color: var(--text-muted);
-    padding: 2px 0;
-}
+
+.cal-weekdays,
 .cal-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 3px;
-}
-.cal-day-cell {
-    background: #1c1d20;
-    border: 1px solid #32353d;
-    border-radius: 6px;
-    min-height: 36px;
-    padding: 3px 4px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    font-size: 11px;
-    color: #d1d5db;
-}
-.cal-day-cell.empty {
-    background: transparent;
-    border-color: transparent;
-}
-.cal-day-cell.today {
-    background: #253858;
-    border-color: #60a5fa;
-    color: #ffffff;
-    font-weight: 700;
-}
-.cal-day-cell.past {
-    background: #21252b;
-    border-color: #3b424d;
-}
-.cal-day-num {
-    font-size: 11px;
-    line-height: 1.1;
-}
-.cal-day-tag {
-    font-size: 8.5px;
-    line-height: 1;
-    color: #93c5fd;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-}
-.cal-summary-box {
-    background: #1c1d20;
-    border: 1px solid #363940;
-    border-radius: 7px;
-    padding: 7px 9px;
-    font-size: 11.5px;
-    line-height: 1.4;
-    color: #e5e7eb;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
+    text-align: center;
+    font-size: 10.5px;
 }
 
-/* Всплывающее окно сохранений */
-#saveModal, #marketModal {
-    position: fixed;
-    inset: 0;
-    z-index: 25;
-    background: rgba(0, 0, 0, 0.65);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-}
-#marketModal.hidden { display: none; }
-#marketModal, #marketModal * {
-    touch-action: pan-y;
-}
-.market-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 62vh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    padding-right: 2px;
-}
-.market-item {
-    background: #1c1d20;
-    border: 1px solid #363940;
-    border-radius: 7px;
-    padding: 7px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    font-size: 11.5px;
-}
-.market-item-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-    font-weight: 700;
-}
-.market-item-sub {
-    color: var(--text-muted);
-    font-size: 11px;
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px;
-}
-.market-item-actions {
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-}
-.market-item-actions button {
-    padding: 4px 7px;
-    font-size: 11px;
-    flex: 1;
-    min-width: 90px;
-}
-#saveModal.hidden { display: none; }
-.modal-card {
-    width: 100%;
-    max-width: 380px;
-    background: var(--panel);
-    border: 1px solid #454850;
-    border-radius: 10px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.modal-hdr {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-weight: 700;
-    font-size: 14px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid #363940;
-}
-.modal-row {
-    display: flex;
-    gap: 5px;
-    align-items: center;
-}
-.modal-slot-info {
-    flex: 1;
-    background: #1c1d20;
-    border: 1px solid #363940;
-    border-radius: 6px;
-    padding: 6px 8px;
-    font-size: 12px;
-    color: var(--text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.cal-weekdays {
+    color: var(--muted);
 }
 
-/* Главное меню */
+.cal-grid > div,
+.cal-grid > button {
+    padding: 4px 2px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    font-size: 10.5px;
+}
+
+/* Стартовое меню */
 #menu {
     position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 100%;
-    max-width: 480px;
-    z-index: 10;
-    background: #18191c;
+    inset: 0;
+    z-index: 80;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-    justify-content: flex-start;
-    padding: calc(16px + env(safe-area-inset-top, 0px)) 14px calc(48px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+    padding: calc(16px + var(--safe-top)) 14px calc(24px + var(--safe-bottom));
+    background: var(--bg);
 }
-#menu * { touch-action: pan-y; }
-#menu.hidden { display: none; }
+
 #menu h1 {
-    margin: 2px 0 0;
-    font-size: 24px;
-    color: var(--text);
-    letter-spacing: 0.8px;
+    margin: 2px 0 4px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
 }
-#menu p { margin: 4px 0 2px; color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
-#menu button { width: min(360px, 100%); padding: 9px 12px; font-size: 13px; touch-action: manipulation; pointer-events: auto; position: relative; z-index: 2; }
+
+#menu p {
+    margin: 8px 0 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    width: min(360px, 100%);
+}
+
+#menu > button,
+#menuSlots {
+    width: min(360px, 100%);
+}
+
+.slot-row {
+    display: flex;
+    gap: 4px;
+}
+
+.menu-slot-btn {
+    flex: 1;
+    text-align: left;
+}
+
+.slot-del-btn {
+    padding: 4px 7px;
+    color: var(--danger);
+}
+
 .world-builder-box {
     width: min(360px, 100%);
-    background: #212328;
-    border: 1px solid #353840;
-    border-radius: 10px;
-    padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
+    padding: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
 }
+
 .biome-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 5px;
-    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
 }
+
 .biome-grid button {
-    width: 100% !important;
-    padding: 7px 6px !important;
-    font-size: 12px !important;
-    text-align: center;
+    text-align: left;
+    font-size: 10.5px;
+    padding: 4px 6px;
 }
+
 .world-preview-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
+
 #worldPreviewCanvas {
-    width: 112px;
-    height: 112px;
-    border-radius: 8px;
-    border: 1px solid #454954;
-    background: #3d6b35;
+    width: 84px;
+    height: 84px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
     flex-shrink: 0;
 }
+
 .world-sliders {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 11.5px;
-    color: var(--text-muted);
+    gap: 4px;
 }
+
 .world-sliders label {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
+    font-size: 10px;
+    color: var(--muted);
 }
-.world-sliders input[type="range"] {
-    width: 100%;
-    accent-color: var(--accent);
-}
+
 .world-seed-row {
     display: flex;
-    gap: 5px;
-    align-items: center;
+    gap: 4px;
 }
+
 .world-seed-row input {
     flex: 1;
     min-width: 0;
-    background: #16171a;
-    color: var(--text);
-    border: 1px solid #3c3f48;
-    border-radius: 6px;
-    padding: 6px 8px;
-    font-size: 12px;
-    font-family: monospace;
-}
-.world-seed-row button {
-    width: auto !important;
-    padding: 6px 9px !important;
-    font-size: 12px !important;
-}
-.slot-row { display: flex; gap: 5px; width: min(360px, 100%); align-items: stretch; }
-.slot-row .menu-slot-btn { flex: 1; text-align: left; font-size: 12px; padding: 8px 10px; }
-.slot-del-btn { width: auto !important; padding: 8px 10px !important; font-size: 12px !important; background: #4a2323 !important; border-color: #6e3535 !important; color: #f5b7b7 !important; }
-
-
-#quickRotateBtn {
-    position: fixed;
-    right: 14px;
-    bottom: 54px;
-    z-index: 22;
-    padding: 9px 14px;
-    font-size: 13px;
-    font-weight: 700;
-    border-radius: 8px;
-    background: rgba(37, 38, 42, 0.95);
-    border: 1.5px solid #60a5fa;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
-}
-#quickRotateBtn.hidden { display: none; }
-
-#toast {
-    position: fixed;
-    left: 50%;
-    bottom: 50px;
-    transform: translateX(-50%);
-    background: rgba(22, 23, 26, 0.94);
-    color: var(--text);
-    border: 1px solid #4c515c;
-    border-radius: 7px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    z-index: 30;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    white-space: nowrap;
-}
-#toast.show { opacity: 1; }
-
-#filterbar {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 6px;
-    background: #202226;
-    border-bottom: 1px solid #32353d;
-    overflow-x: auto;
-    scrollbar-width: none;
-    flex-shrink: 0;
-}
-#filterbar, #filterbar button { touch-action: pan-x; }
-#filterbar button { padding: 3px 7px; font-size: 11px; }
-
-/* =====================================================
-   UI POLISH (v4.1) — переопределения поверх базовых стилей
-   ===================================================== */
-:root {
-    --bg: #17181c;
-    --bar: #121316;
-    --panel: #1d1f24;
-    --subpanel: #23252b;
-    --btn: #2b2e35;
-    --btn-border: #3b3f48;
-    --accent: #3b82f6;
-    --accent-2: #22c55e;
-    --danger: #ef4444;
-    --text: #eef0f4;
-    --text-muted: #8f96a3;
-    --radius: 9px;
-    --shadow: 0 6px 20px rgba(0,0,0,.45);
-}
-body { max-width: 1100px; border: 0; background: var(--bg); }
-@media (min-width: 760px) { body { border-left: 1px solid #2a2c32; border-right: 1px solid #2a2c32; } }
-
-/* ---- кнопки ---- */
-button {
-    font-family: inherit;
-    min-height: 32px;
-    border-radius: var(--radius);
-    background: linear-gradient(180deg, #31343c, #292b32);
-    border: 1px solid var(--btn-border);
-    letter-spacing: .1px;
-    transition: background .12s, border-color .12s, transform .08s, box-shadow .12s;
-    -webkit-tap-highlight-color: transparent;
-}
-@media (hover: hover) { button:hover { border-color: #5a606c; background: linear-gradient(180deg, #373a43, #2d3037); } }
-button:active { transform: scale(.96); opacity: 1; }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button.active, button.active:hover {
-    background: linear-gradient(180deg, #4b8df7, #2f6fe0);
-    border-color: #7db0ff;
-    box-shadow: 0 0 0 1px rgba(96,165,250,.25), 0 2px 8px rgba(59,130,246,.35);
-}
-button:disabled { opacity: .45; cursor: default; }
-
-/* ---- шапка ---- */
-header { order: 1; height: 40px; padding: 0 10px; background: linear-gradient(180deg,#1a1b20,#121316); border-bottom: 1px solid #2a2c32; font-size: 15px; letter-spacing: .6px; }
-.hdr-left > span:first-child {
-    background: linear-gradient(90deg, #fff, #9cc4ff);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-    font-weight: 800;
-}
-.hdr-badge { font-size: 11px; padding: 2px 7px; border-radius: 99px; }
-.hdr-right { gap: 5px; }
-.hdr-right button { padding: 5px 10px; font-size: 12px; min-height: 30px; }
-
-/* ---- строка экономики ---- */
-#simbar { order: 2; gap: 5px; padding: 5px 8px; background: #15161a; border-bottom: 1px solid #2a2c32; font-size: 13px; }
-.sim-stats { gap: 5px; }
-.stat-pill { font-size: 12.5px; padding: 4px 9px; border-radius: 99px; background: #202228; border-color: #33363e; }
-#hudMoney { color: #ffd966; font-weight: 800; font-size: 14px; background: #2a2616; border-color: #5a4d1c; }
-#hudWorldTrade { display: none; }              /* дублирует «Рынок» и сводку */
-.cal-pill { padding: 5px 10px; font-size: 12px; border-radius: 99px; min-height: 0; background: #1e2a44; }
-.sim-speeds {
-    background: #101114; border: 1px solid #2a2c32; border-radius: 10px; padding: 3px; gap: 3px;
-}
-.sim-speeds button { min-height: 27px; border: 0; background: transparent; color: var(--text-muted); font-size: 12.5px; box-shadow: none; }
-.sim-speeds button.active { background: var(--accent); color: #fff; }
-.sim-speeds button svg { width: 14px; height: 14px; vertical-align: -2px; fill: currentColor; }
-
-/* ---- слои карты ---- */
-#filterbar { order: 3; padding: 4px 8px; gap: 5px; background: #17181c; border-bottom: 1px solid #2a2c32; }
-#filterbar::before { content: "СЛОЙ"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: var(--text-muted); padding-right: 2px; flex-shrink: 0; }
-#filterbar button { padding: 4px 10px; font-size: 12px; min-height: 28px; border-radius: 99px; flex-shrink: 0; }
-
-/* ---- карта ---- */
-#mapWrap { order: 4; position: relative; flex: 1; min-height: 0; background: var(--ground); overflow: hidden; }
-#map { position: absolute; inset: 0; width: 100%; height: 100%; flex: none; }
-
-/* ---- подпанели инструмента (над нижней панелью) ---- */
-.subbar { order: 5; padding: 6px 8px; gap: 5px; background: #1c1e23; border-top: 1px solid #2d3037; border-bottom: 0; }
-.subbar button { padding: 6px 10px; font-size: 12.5px; min-height: 34px; }
-.brush-wrap { font-size: 12.5px; padding: 4px 10px; border-radius: var(--radius); }
-.brush-wrap input[type="range"] { width: 90px; }
-
-/* ---- панель инструментов (внизу, под большой палец) ---- */
-#toolbar {
-    order: 6; gap: 4px; padding: 6px 6px 4px;
-    background: #14151a; border-top: 1px solid #2d3037; border-bottom: 0;
-}
-#toolbar button {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    min-width: 64px; min-height: 52px; padding: 5px 6px; font-size: 11px; font-weight: 700;
-    color: #c9cdd6; background: #1e2026; border-color: #2f323a; flex-shrink: 0;
-}
-#toolbar button i { font-style: normal; font-size: 20px; line-height: 1.15; filter: saturate(1.1); }
-#toolbar button.active { color: #fff; }
-@media (min-width: 760px) { #toolbar { justify-content: center; flex-wrap: wrap; } }
-
-/* ---- нижняя строка ---- */
-#bottom { order: 7; height: auto; padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px)); gap: 6px; background: #101114; border-top: 1px solid #25272d; }
-#bottom button { min-height: 36px; padding: 6px 12px; font-size: 12.5px; }
-#bottom button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; vertical-align: -3px; }
-#zoomIn, #zoomOut { width: 42px; padding: 0 !important; }
-#clear { color: #f6b0b0; border-color: #5c3434; background: linear-gradient(180deg,#3a2527,#2f1f21); }
-#menuBtn { margin-left: auto; }
-
-/* ---- плавающие элементы внутри карты ---- */
-#quickRotateBtn { position: absolute; right: 10px; bottom: 10px; z-index: 5; padding: 10px 16px; border-radius: 99px; min-height: 40px; }
-#toast {
-    position: absolute; left: 50%; bottom: 14px; max-width: calc(100% - 24px); white-space: normal; text-align: center;
-    background: rgba(18,19,22,.96); border-color: #555b68; border-radius: 99px; padding: 8px 16px; font-size: 13px;
-    box-shadow: var(--shadow); transform: translate(-50%, 8px); transition: opacity .2s, transform .2s;
-}
-#toast.show { transform: translate(-50%, 0); }
-
-/* ---- модальные окна ---- */
-#saveModal, #marketModal, #calendarModal { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: mcFade .15s ease; }
-.modal-card { background: #1d1f24; border-color: #3b3f48; border-radius: 14px; padding: 14px; gap: 10px; box-shadow: var(--shadow); animation: mcPop .18s ease; }
-.modal-hdr { font-size: 15px; padding-bottom: 8px; }
-.modal-hdr button { min-height: 30px; width: 30px; padding: 0; border-radius: 99px; }
-.modal-slot-info { font-size: 13px; padding: 8px 10px; border-radius: var(--radius); }
-.market-item { border-radius: 10px; padding: 9px 10px; font-size: 12.5px; }
-.market-item-actions button { min-height: 34px; }
-.cal-day-cell { border-radius: 7px; }
-@keyframes mcFade { from { opacity: 0 } to { opacity: 1 } }
-@keyframes mcPop  { from { opacity: 0; transform: translateY(8px) scale(.98) } to { opacity: 1; transform: none } }
-
-/* ---- главное меню ---- */
-#menu {
-    background: radial-gradient(120% 60% at 50% 0%, #1f2a40 0%, #15171b 55%, #101114 100%);
-    max-width: 520px; gap: 8px;
-}
-#menu h1 {
-    font-size: 34px; font-weight: 900; letter-spacing: 3px; margin: 6px 0 0;
-    background: linear-gradient(90deg, #ffffff, #8fc0ff 60%, #6ee7a8);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-#menu h1::after { content: "городской симулятор"; display: block; font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); -webkit-text-fill-color: var(--text-muted); margin-top: 2px; text-align: center; }
-#menu p { margin: 10px 0 2px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #7e8594; }
-#menu button { min-height: 42px; font-size: 13.5px; }
-#menu button[data-size] { text-align: left; padding-left: 14px; }
-#menu button[data-size]::before { content: "▸ "; color: var(--accent-2); }
-.world-builder-box { background: rgba(33,35,41,.85); border-radius: 14px; border-color: #353943; }
-.biome-grid button { min-height: 38px !important; }
-.slot-row .menu-slot-btn { min-height: 42px; }
-#worldPreviewCanvas { border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
-.world-sliders { font-size: 12px; }
-.world-seed-row input { min-height: 34px; }
-
-/* ---- горизонтальные панели: подсказка прокрутки ---- */
-#toolbar, .subbar, #filterbar { scroll-behavior: smooth; }
-#toolbar::-webkit-scrollbar, .subbar::-webkit-scrollbar, #filterbar::-webkit-scrollbar { display: none; }
-
-/* низкие экраны (альбомная ориентация): ужимаем */
-@media (max-height: 520px) {
-    header { height: 36px; }
-    #toolbar button { min-height: 40px; flex-direction: row; gap: 5px; min-width: 0; }
-    #toolbar button i { font-size: 16px; }
-    #simbar { padding: 3px 8px; }
-    .sim-speeds button { min-height: 24px; }
-    #filterbar { display: none; }
-}
-
-/* ---- v4.2: настройки, цели, ночь, спрос ---- */
-#mcModal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px)}
-#mcModal.hidden{display:none}#mcModal,#mcModal *{touch-action:manipulation}
-.mc-body{max-height:58vh;overflow-y:auto;touch-action:pan-y!important;display:flex;flex-direction:column;gap:7px;font-size:13px;line-height:1.45}
-.mc-row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#16171a;border:1px solid #33363e;border-radius:10px;padding:9px 11px}
-.mc-row small{color:var(--text-muted);display:block;font-size:11.5px}
-.mc-row.done{opacity:.55}.mc-row button{min-width:64px}
-#nightOverlay{position:absolute;inset:0;pointer-events:none;background:#1a2a78;mix-blend-mode:multiply;opacity:0;transition:opacity .6s}
-#demandBox{position:absolute;right:8px;top:8px;display:flex;gap:6px;background:rgba(18,19,23,.82);border:1px solid rgba(110,118,132,.45);border-radius:10px;padding:5px 8px;font-size:10px;font-weight:700;color:#aab0bc;pointer-events:none}
-.dm{display:flex;flex-direction:column;align-items:center;gap:3px}.dm i{display:block;width:12px;height:38px;background:#2a2c33;border-radius:3px;position:relative;overflow:hidden}
-.dm i b{position:absolute;left:0;right:0;bottom:0;border-radius:3px;transition:height .4s}
-@media(max-width:430px){.hdr-badge{display:none}}
-
-#demandBox{display:none!important}
-#demandBox2{position:absolute;right:8px;top:8px;display:flex;gap:6px;background:rgba(18,19,23,.82);border:1px solid rgba(110,118,132,.45);border-radius:10px;padding:5px 8px;font-size:10px;font-weight:700;color:#aab0bc;pointer-events:none}
-#heatCv,#fxCv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#seasonTint{position:absolute;inset:0;pointer-events:none;transition:background 1s}
-#miniMap{position:absolute;left:8px;bottom:8px;width:96px;height:96px;border:1px solid #6a7080;border-radius:8px;background:rgba(18,19,23,.75);touch-action:none}
-.mc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.mc-chip{padding:4px 10px!important;font-size:12px!important;min-height:28px!important;border-radius:99px!important;flex-shrink:0}
-#mcBody canvas{width:100%;height:150px;background:#101114;border-radius:8px}
-
-/* ---- v5.0: инспектор объектов, легенда тепловых карт, оптимизация мобильного HUD ---- */
-#demandBox2 {
-    top: 8px;
-    right: 8px;
-    z-index: 4;
-}
-#heatLegend {
-    position: absolute;
-    right: 8px;
-    top: 66px;
-    z-index: 4;
-    background: rgba(18, 19, 23, 0.88);
-    border: 1px solid rgba(110, 118, 132, 0.45);
-    border-radius: 9px;
-    padding: 5px 8px;
-    font-size: 10.5px;
-    color: #e5e7eb;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    pointer-events: none;
-}
-#heatLegend.hidden { display: none; }
-.hl-bar {
-    width: 92px;
-    height: 6px;
-    border-radius: 99px;
-}
-#buildPreviewHint {
-    position: absolute;
-    left: 50%;
-    top: 8px;
-    transform: translateX(-50%);
-    z-index: 5;
-    background: rgba(18, 19, 23, 0.9);
-    border: 1px solid #4b5563;
-    border-radius: 99px;
-    padding: 4px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #f3f4f6;
-    pointer-events: none;
-    white-space: nowrap;
-}
-#buildPreviewHint.hidden { display: none; }
-#buildPreviewHint.bad {
-    border-color: #ef4444;
-    color: #fca5a5;
-}
-@media (max-width: 520px) {
-    #miniMap { width: 76px; height: 76px; }
 }
