@@ -92,7 +92,7 @@ const EXTRA_ROAD_SETTINGS = {
         width: 4.5,
         cost: 7,
         color: BASE_ROAD_COLOR,
-        curb: BASE_ROAD_CURB,
+        curb: "rgba(0,0,0,0)",
         cw: false,
         marks: [
             { f: 0, c: "rgba(232, 238, 245, 0.78)", d: [4, 4], w: 1.0 }
@@ -100,27 +100,51 @@ const EXTRA_ROAD_SETTINGS = {
     }
 };
 
-function sanitizeNoYellowColor(col, fallback) {
-    if (!col || typeof col !== "string") return fallback;
-    const low = col.toLowerCase().trim();
+function isYellowColorString(col) {
+    if (!col || typeof col !== "string") return false;
+    const low = col.toLowerCase().replace(/\s+/g, "");
     if (
+        low.includes("yellow") ||
+        low.includes("amber") ||
+        low.includes("gold") ||
+        low === "#ff0" ||
+        low.startsWith("#ffff00") ||
         low.includes("eab308") ||
         low.includes("facc15") ||
         low.includes("fde047") ||
         low.includes("f59e0b") ||
         low.includes("fbbf24") ||
         low.includes("d97706") ||
-        low.includes("yellow") ||
-        low.includes("amber") ||
-        low.includes("gold")
+        low.includes("ffc107") ||
+        low.includes("ffca28") ||
+        low.includes("ffd54f") ||
+        low.includes("ffe082") ||
+        low.includes("fff176") ||
+        low.includes("ffee58") ||
+        low.includes("ffeb3b") ||
+        low.includes("fdd835") ||
+        low.includes("fbc02d") ||
+        low.includes("f9a825") ||
+        low.includes("f57f17") ||
+        low.includes("ffd700")
     ) {
-        return fallback;
+        return true;
     }
-    return col;
+    const rgbMatch = low.match(/rgba?\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)/);
+    if (rgbMatch) {
+        const r = Number(rgbMatch[1]);
+        const g = Number(rgbMatch[2]);
+        const b = Number(rgbMatch[3]);
+        if (r > 165 && g > 130 && b < 110) return true;
+    }
+    return false;
 }
 
-// Любую тёмную/чёрную асфальтовую дорогу приводим к единому серому цвету обычной дороги (#535864),
-// чтобы на карте не появлялись чёрные магистрали.
+function sanitizeNoYellowColor(col, fallback) {
+    if (!col || typeof col !== "string") return fallback;
+    return isYellowColorString(col) ? fallback : col;
+}
+
 function normalizeAsphaltColor(col, type) {
     if (type === "bike") return BIKE_ROAD_COLOR;
     if (type === "dirt") return col || "#8c6d46";
@@ -128,6 +152,7 @@ function normalizeAsphaltColor(col, type) {
 }
 
 function normalizeCurbColor(col, type) {
+    if (type === "turn_lane") return "rgba(0,0,0,0)";
     if (type === "bike") return BIKE_ROAD_CURB;
     if (type === "dirt") return col || "#5e472c";
     return BASE_ROAD_CURB;
@@ -137,7 +162,7 @@ function sanitizeMarksNoYellow(marks) {
     if (!Array.isArray(marks)) return [];
     return marks.map(m => ({
         ...m,
-        c: sanitizeNoYellowColor(m.c, "rgba(232, 238, 245, 0.78)")
+        c: sanitizeNoYellowColor(m.c, "rgba(232, 238, 245, 0.82)")
     }));
 }
 
@@ -199,7 +224,6 @@ function ensureExtraRoadTypes() {
     }
 }
 
-// Определяем реальную сторону относительно сегмента дороги даже когда сетка привязывает точку близко к центру дороги.
 function resolvePointerWorld(fallbackPt) {
     if (typeof lastWorld === "object" && lastWorld && Number.isFinite(lastWorld.x)) return lastWorld;
     if (typeof mouseWorld === "object" && mouseWorld && Number.isFinite(mouseWorld.x)) return mouseWorld;
@@ -208,7 +232,7 @@ function resolvePointerWorld(fallbackPt) {
     return fallbackPt;
 }
 
-function findClosestRoadSegmentForSideLane(point) {
+function findClosestRoadSegmentForSideLane(point, preferredRoad) {
     let best = null;
     let bestScore = Infinity;
 
@@ -232,11 +256,11 @@ function findClosestRoadSegmentForSideLane(point) {
             const py = a.y + t * dy;
             const d = Math.hypot(point.x - px, point.y - py);
 
-            // Максимальный радиус захвата обочины: половина дороги + 16px
-            const maxSnapDist = rHalf + 16;
+            const maxSnapDist = rHalf + 15;
             if (d <= maxSnapDist) {
                 const endPenalty = (t <= 0.001 || t >= 0.999) ? 4 : 0;
-                const score = d + endPenalty;
+                const roadBonus = (preferredRoad && road === preferredRoad) ? -5 : 0;
+                const score = d + endPenalty + roadBonus;
                 if (score < bestScore) {
                     const len = Math.hypot(dx, dy) || 1;
                     const nx = -dy / len;
@@ -260,27 +284,40 @@ function hasExistingSideLaneAt(x, y, laneType) {
     return false;
 }
 
+// Для полосы съезда/поворота и велодорожки:
+// - Если пользователь начал строить сбоку от дороги — закрепляем сторону (side) и базовую дорогу (anchoredRoad),
+//   чтобы полоса не проваливалась под середину основной дороги при лёгком смещении курсора.
+// - Если начал вдали от дороги (посередине свободной клетки) — строим свободно как обычную дорогу для перекрёстков.
 function snapSideLaneAlongsideRoad(point, laneType, roadState) {
     const cfg = EXTRA_ROAD_SETTINGS[laneType] || EXTRA_ROAD_SETTINGS.bike;
     const laneW = cfg.width || 4.5;
     const rawPt = resolvePointerWorld(point);
-    const hit = findClosestRoadSegmentForSideLane(rawPt) || findClosestRoadSegmentForSideLane(point);
+    const preferredRoad = roadState ? roadState.anchoredRoad : null;
+    const hit = findClosestRoadSegmentForSideLane(rawPt, preferredRoad) || findClosestRoadSegmentForSideLane(point, preferredRoad);
 
-    // Если рядом нет дороги — строим свободно как самостоятельную велодорожку или съезд
-    if (!hit) return point;
+    if (!hit) {
+        if (roadState && roadState.anchoredRoad) {
+            // Если пользователь увёл съезд/велодорожку от края дороги вбок — отпускаем привязку к обочине
+            roadState.anchoredRoad = null;
+            roadState.sideLocked = 0;
+        }
+        return point;
+    }
 
-    // Для полосы съезда/поворота прижимаем вплотную к краю полотна без зазора,
-    // для велодорожки — сразу за бордюром дороги.
-    const gap = laneType === "turn_lane" ? 0.4 : 1.4;
+    const gap = laneType === "turn_lane" ? 0.3 : 1.4;
     const laneOffset = hit.rHalf + gap + laneW / 2;
 
     const dotRaw = (rawPt.x - hit.px) * hit.nx + (rawPt.y - hit.py) * hit.ny;
     const dotGrid = (point.x - hit.px) * hit.nx + (point.y - hit.py) * hit.ny;
 
     let side = 0;
-    if (Math.abs(dotRaw) >= 1.2) {
+    if (roadState && roadState.sideLocked && roadState.anchoredRoad === hit.road) {
+        // Уже ведём полосу с конкретной стороны дороги — держим выбранную сторону,
+        // если курсор не переведён явно на противоположную сторону за пределы осевой.
+        side = roadState.sideLocked;
+    } else if (Math.abs(dotRaw) >= 1.0) {
         side = dotRaw > 0 ? 1 : -1;
-    } else if (Math.abs(dotGrid) >= 1.2) {
+    } else if (Math.abs(dotGrid) >= 1.0) {
         side = dotGrid > 0 ? 1 : -1;
     } else if (roadState && roadState.points && roadState.points.length > 0) {
         const prev = roadState.points[roadState.points.length - 1];
@@ -291,6 +328,8 @@ function snapSideLaneAlongsideRoad(point, laneType, roadState) {
     }
 
     if (side === 0) {
+        // Если клик пришёлся ровно на центр дороги (dot ≈ 0), не притягиваем внутрь дороги,
+        // а выбираем свободную сторону сбоку.
         const posCand = { x: hit.px + hit.nx * laneOffset, y: hit.py + hit.ny * laneOffset };
         const negCand = { x: hit.px - hit.nx * laneOffset, y: hit.py - hit.ny * laneOffset };
         const posBusy = hasExistingSideLaneAt(posCand.x, posCand.y, laneType);
@@ -299,10 +338,22 @@ function snapSideLaneAlongsideRoad(point, laneType, roadState) {
         else side = 1;
     }
 
-    return {
+    if (roadState) {
+        roadState.anchoredRoad = hit.road;
+        roadState.sideLocked = side;
+    }
+
+    const snapped = {
         x: hit.px + hit.nx * side * laneOffset,
         y: hit.py + hit.ny * side * laneOffset
     };
+
+    if (roadState && !roadState.anchoredRoad) {
+        roadState.anchoredRoad = hit.road;
+        roadState.sideLocked = side;
+    }
+
+    return snapped;
 }
 
 function startRoad(point, type) {
@@ -311,11 +362,14 @@ function startRoad(point, type) {
         ? type
         : (Object.keys(roadSettings || {})[0] || "lane_2");
     const isSideLane = resolvedType === "bike" || resolvedType === "turn_lane";
-    const startPt = isSideLane ? snapSideLaneAlongsideRoad(point, resolvedType, null) : point;
+    const tempState = { points: [], anchoredRoad: null, sideLocked: 0 };
+    const startPt = isSideLane ? snapSideLaneAlongsideRoad(point, resolvedType, tempState) : point;
     roadBreak = false;
     currentRoad = {
         type: resolvedType,
         points: [startPt],
+        anchoredRoad: tempState.anchoredRoad,
+        sideLocked: tempState.sideLocked,
         markPhaseOffset: (Math.random() * 9.7) + 1.1
     };
     roads.push(currentRoad);
@@ -592,7 +646,7 @@ function drawDashedAlongPolyline(pts, dashLen, gapLen, color, lineW, phaseShift)
     const shift = ((phaseShift || 0) % period + period) % period;
 
     ctx.save();
-    ctx.strokeStyle = sanitizeNoYellowColor(color, "rgba(232, 238, 245, 0.78)");
+    ctx.strokeStyle = sanitizeNoYellowColor(color, "rgba(232, 238, 245, 0.82)");
     ctx.lineWidth = lineW;
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
@@ -683,7 +737,7 @@ function roadCache(road) {
         x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y);
         x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
     }
-    const marks = Array.isArray(s.marks) ? s.marks : [];
+    const marks = Array.isArray(s.marks) ? sanitizeMarksNoYellow(s.marks) : [];
     const lines = p.length > 1 ? marks.map(m => offsetPoints(p, m.f * half)) : [];
     road._m = { n: p.length, type: road.type, x0: x0 - half - 3, y0: y0 - half - 3, x1: x1 + half + 3, y1: y1 + half + 3, lines };
     return road._m;
@@ -743,11 +797,11 @@ function updateRoadCache() {
 }
 
 function drawRoadCurb(road) {
-    if (!road || road.type === "boulevard") return;
+    if (!road || road.type === "boulevard" || road.type === "turn_lane") return;
     if (offView(roadCache(road))) return;
     const s = getRoadCfg(road.type);
     const p = road.points;
-    const curbPad = (road.type === "turn_lane" || road.type === "bike") ? 2.0 : 3.2;
+    const curbPad = road.type === "bike" ? 2.0 : 3.2;
     ctx.strokeStyle = s.curb;
     ctx.fillStyle = s.curb;
     ctx.lineWidth = s.width + curbPad;
@@ -777,7 +831,7 @@ function drawRoadMarks(road) {
         const linePts = c.lines[i];
         if (!linePts || linePts.length < 2) return;
         const lw = m.w || 1.15;
-        const markColor = sanitizeNoYellowColor(m.c, "rgba(232, 238, 245, 0.78)");
+        const markColor = sanitizeNoYellowColor(m.c, "rgba(232, 238, 245, 0.82)");
         const d = m.d || [];
         if (Array.isArray(d) && d.length >= 2 && d[0] > 0) {
             drawDashedAlongPolyline(linePts, d[0], d[1], markColor, lw, phase);
