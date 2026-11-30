@@ -27,7 +27,6 @@
         <div class="sim-stats">
             <span class="stat-pill" id="hudMoney">$25 000</span>
             <span class="stat-pill" id="hudIncome">+$0/д</span>
-            <span class="stat-pill" id="hudPopJobs" title="Жители и рабочие места">Жит: 0 · Раб: 0</span>
             <span class="stat-pill" id="hudWorldTrade" title="Склады сырья/слитков и выручка рынка">Скл: 0/0 · Рын $0</span>
         </div>
         <button class="cal-pill" id="hudDay" title="Открыть календарь города">📅 1 Янв · Д.1</button>
@@ -75,7 +74,7 @@
 <div id="mapWrap">
 <canvas id="map"></canvas>
 <div id="nightOverlay"></div>
-<div id="demandBox2"></div><div id="seasonTint"></div><canvas id="heatCv"></canvas><canvas id="fxCv"></canvas><canvas id="metroCv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><canvas id="lockCv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><canvas id="miniMap" width="96" height="96"></canvas>
+<div id="demandBox"></div><div id="demandBox2"></div><div id="seasonTint"></div><canvas id="heatCv"></canvas><canvas id="fxCv"></canvas><canvas id="metroCv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><canvas id="lockCv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><canvas id="miniMap" width="96" height="96"></canvas>
 <button id="quickRotateBtn" class="hidden">↻ Повернуть</button>
 <div id="heatLegend" class="hidden"></div>
 <div id="buildPreviewHint" class="hidden"></div>
@@ -99,21 +98,21 @@
         </div>
         <div class="modal-row">
             <div class="modal-slot-info" id="slotInfo1">Слот 1: пусто</div>
-            <button data-save-slot="1">Сохр.</button>
-            <button data-load-slot="1">Загр.</button>
-            <button class="slot-del-btn" data-clear-slot="1">✕</button>
+            <button>Сохр.</button>
+            <button>Загр.</button>
+            <button class="slot-del-btn">✕</button>
         </div>
         <div class="modal-row">
             <div class="modal-slot-info" id="slotInfo2">Слот 2: пусто</div>
-            <button data-save-slot="2">Сохр.</button>
-            <button data-load-slot="2">Загр.</button>
-            <button class="slot-del-btn" data-clear-slot="2">✕</button>
+            <button>Сохр.</button>
+            <button>Загр.</button>
+            <button class="slot-del-btn">✕</button>
         </div>
         <div class="modal-row">
             <div class="modal-slot-info" id="slotInfo3">Слот 3: пусто</div>
-            <button data-save-slot="3">Сохр.</button>
-            <button data-load-slot="3">Загр.</button>
-            <button class="slot-del-btn" data-clear-slot="3">✕</button>
+            <button>Сохр.</button>
+            <button>Загр.</button>
+            <button class="slot-del-btn">✕</button>
         </div>
         <div class="modal-row" style="justify-content:space-between;padding-top:4px;border-top:1px solid #363940;">
             <button id="exportBtn" style="flex:1;">Экспорт JSON ↓</button>
@@ -217,8 +216,23 @@
     <button data-size="10192">10192 × 10192 (10 387 км² · 102×102 км)</button>
 </div>
 
+
+
 <div id="mcModal" class="hidden"><div class="modal-card" style="max-width:400px"><div class="modal-hdr"><span id="mcTitle"></span><button id="mcClose">✕</button></div><div class="mc-body" id="mcBody"></div><div class="modal-row" id="mcFoot"></div></div></div>
 
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- Дополнения: оборачивают функции основных модулей, поэтому грузятся последними и в этом порядке -->
 <script type="module" src="main.js"></script>
 </body>
 </html>
