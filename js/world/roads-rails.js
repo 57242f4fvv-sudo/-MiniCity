@@ -1,0 +1,566 @@
+// ======================================
+// Дороги, перекрёстки, парковки и железная дорога: создание и отрисовка.
+// ======================================
+
+function cellsBetween(a, b) {
+    const out = [];
+    let x = a.x, y = a.y;
+    const dx = Math.abs(b.x - x);
+    const dy = Math.abs(b.y - y);
+    const sx = x < b.x ? 1 : -1;
+    const sy = y < b.y ? 1 : -1;
+    let err = dx - dy;
+
+    while (x !== b.x || y !== b.y) {
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x += sx; }
+        if (e2 < dx)  { err += dx; y += sy; }
+        out.push({ x, y });
+    }
+    return out;
+}
+
+// ======================================
+// 5. СОЗДАНИЕ ДОРОГИ
+// ======================================
+
+function startRoad(point, type) {
+    roadBreak = false;
+    currentRoad = { type: type, points: [point] };
+    roads.push(currentRoad);
+    render();
+}
+
+function isRoadSegmentDuplicate(a, b) {
+    const midX = (a.x + b.x) / 2;
+    const midY = (a.y + b.y) / 2;
+    for (const road of roads) {
+        const pts = road.points;
+        for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i], p1 = pts[i + 1];
+            const sameDir = Math.hypot(p0.x - a.x, p0.y - a.y) < 1 && Math.hypot(p1.x - b.x, p1.y - b.y) < 1;
+            const revDir  = Math.hypot(p0.x - b.x, p0.y - b.y) < 1 && Math.hypot(p1.x - a.x, p1.y - a.y) < 1;
+            if (sameDir || revDir) return true;
+            if (road !== currentRoad && distanceToSegment({ x: midX, y: midY }, p0, p1) < 3) {
+                const dA = distanceToSegment(a, p0, p1);
+                const dB = distanceToSegment(b, p0, p1);
+                if (dA < 3 && dB < 3) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function continueRoad(point) {
+    if (!currentRoad) return;
+
+    if (roadBlocked(point, currentRoad.type)) {
+        roadBreak = true;
+        return;
+    }
+    if (roadBreak) {
+        startRoad(point, currentRoad.type);
+        return;
+    }
+
+    const points = currentRoad.points;
+    const last = points[points.length - 1];
+
+    if (last.x === point.x && last.y === point.y) return;
+    if (isRoadSegmentDuplicate(last, point)) return;
+
+    const segCost = (roadSettings[currentRoad.type] && roadSettings[currentRoad.type].cost) || 10;
+    if (budget < segCost) {
+        showToast("Недостаточно средств ($" + segCost + ")");
+        roadBreak = true;
+        return;
+    }
+    budget -= segCost;
+    points.push(point);
+    updateSimBar();
+}
+
+function pointHitsWater(px, py, pad) {
+    const rad = pad || 0;
+    for (const s of terr) {
+        if (s.kind !== "water") continue;
+        const limit = s.r + rad;
+        if (s.x1 < px - limit || s.x0 > px + limit || s.y1 < py - limit || s.y0 > py + limit) continue;
+        const pts = s.pts;
+        if (!pts || pts.length === 0) continue;
+        if (pts.length === 1) {
+            if (Math.hypot(px - pts[0].x, py - pts[0].y) < limit) return true;
+            continue;
+        }
+        for (let i = 0; i < pts.length - 1; i++) {
+            if (distanceToSegment({ x: px, y: py }, pts[i], pts[i + 1]) < limit) return true;
+        }
+    }
+    return false;
+}
+
+function roadBlocked(p, type) {
+    const h = (roadSettings[type] ? roadSettings[type].width : 14) / 2;
+    if (pointHitsWater(p.x, p.y, h)) return true;
+    if (type === "driveway") return false;
+    for (const l of lots) {
+        if (p.x > l.x0 - h && p.x < l.x1 + h &&
+            p.y > l.y0 - h && p.y < l.y1 + h) return true;
+    }
+    return false;
+}
+
+function snapDriveway(road) {
+    const p = road.points;
+    if (p.length < 2) return;
+
+    const snap = q => {
+        for (const l of lots) {
+            const m = 24;
+            if (q.x > l.x0 - m && q.x < l.x1 + m && q.y > l.y0 - m && q.y < l.y1 + m) {
+                if (q.x > l.x0 && q.x < l.x1 && q.y > l.y0 && q.y < l.y1) return null;
+                return {
+                    x: Math.max(l.x0 + 3, Math.min(l.x1 - 3, q.x)),
+                    y: Math.max(l.y0 + 3, Math.min(l.y1 - 3, q.y))
+                };
+            }
+        }
+        return null;
+    };
+
+    const end = snap(p[p.length - 1]);
+    if (end) {
+        p.push(end);
+    } else {
+        const start = snap(p[0]);
+        if (start) p.unshift(start);
+    }
+}
+
+function finishRoad() {
+    if (currentRoad && currentRoad.type === "driveway") snapDriveway(currentRoad);
+    roadBreak = false;
+    currentRoad = null;
+}
+
+// ======================================
+// 6. УДАЛЕНИЕ ОБЪЕКТОВ
+// ======================================
+
+function distanceToSegment(p, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = dx * dx + dy * dy;
+
+    if (length === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+
+    let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / length;
+    t = Math.max(0, Math.min(1, t));
+
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+// ======================================
+// 7. РУЧНЫЕ ПЕРЕКРЁСТКИ
+// ======================================
+
+function placeIntersection(world) {
+    const cell = {
+        x: Math.floor(world.x / CELL),
+        y: Math.floor(world.y / CELL)
+    };
+    if (!inBounds(cell)) return;
+
+    const id = `${cell.x},${cell.y}`;
+    const existing = intersections.findIndex(item => item.id === id);
+
+    if (existing !== -1) {
+        intersections.splice(existing, 1);
+    } else {
+        const c = cellCenter(cell);
+        intersections.push({ id: id, x: c.x, y: c.y });
+    }
+    render();
+}
+
+function drawRailLine(rail) {
+    const p = rail.points;
+    if (!p || p.length === 0) return;
+    if (p.length === 1) {
+        ctx.fillStyle = "#5c4938";
+        ctx.fillRect(p[0].x - 5, p[0].y - 5, 10, 10);
+        return;
+    }
+    ctx.save();
+    // Шпалы
+    ctx.strokeStyle = "#5e4936";
+    ctx.lineWidth = 7;
+    ctx.setLineDash([2.5, 4.5]);
+    ctx.lineCap = "butt";
+    tracePath(p);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Две стальные нити рельсов
+    const left = offsetPoints(p, -2.2);
+    const right = offsetPoints(p, 2.2);
+    ctx.strokeStyle = "#737b87";
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    tracePath(left);
+    ctx.stroke();
+    tracePath(right);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function startRail(pt) {
+    currentRail = { points: [pt] };
+    rails.push(currentRail);
+    render();
+}
+
+function continueRail(pt) {
+    if (!currentRail) return;
+    const pts = currentRail.points;
+    const last = pts[pts.length - 1];
+    if (Math.hypot(pt.x - last.x, pt.y - last.y) < 4) return;
+    const segCost = 12;
+    if (budget < segCost) {
+        showToast("Недостаточно средств ($" + segCost + ")");
+        currentRail = null;
+        return;
+    }
+    budget -= segCost;
+    pts.push(pt);
+    updateSimBar();
+}
+
+// ======================================
+// 8. ОТРИСОВКА ДОРОГ И ПАРКОВОК
+// ======================================
+
+function drawRoad(road) {
+    const settings = roadSettings[road.type];
+    const points = road.points;
+
+    if (points.length === 0) return;
+
+    ctx.strokeStyle = settings.color;
+    ctx.fillStyle = settings.color;
+    const w = Math.max(settings.width, 2 / zoom);
+
+    ctx.lineWidth = w;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(points[0].x, points[0].y, w / 2, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+    }
+    ctx.stroke();
+}
+
+function tracePath(p) {
+    ctx.beginPath();
+    ctx.moveTo(p[0].x, p[0].y);
+    for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x, p[i].y);
+}
+
+function offsetPoints(p, o) {
+    const nrm = (a, b) => {
+        const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+    };
+    return p.map((q, i) => {
+        const n1 = i > 0 ? nrm(p[i - 1], q) : null;
+        const n2 = i < p.length - 1 ? nrm(q, p[i + 1]) : null;
+        let nx, ny, k = 1;
+        if (n1 && n2) {
+            nx = n1.x + n2.x; ny = n1.y + n2.y;
+            const l = Math.hypot(nx, ny);
+            if (l < 0.01) { nx = n1.x; ny = n1.y; }
+            else { nx /= l; ny /= l; k = 1 / Math.max(0.5, nx * n1.x + ny * n1.y); }
+        } else {
+            const n = n1 || n2; nx = n.x; ny = n.y;
+        }
+        return { x: q.x + nx * o * k, y: q.y + ny * o * k };
+    });
+}
+
+function roadCache(road) {
+    const p = road.points;
+    if (road._m && road._m.n === p.length) return road._m;
+    const s = roadSettings[road.type];
+    const half = s.width / 2;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of p) {
+        x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y);
+        x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
+    }
+    const lines = p.length > 1 ? s.marks.map(m => offsetPoints(p, m.f * half)) : [];
+    road._m = { n: p.length, x0: x0 - half - 2, y0: y0 - half - 2, x1: x1 + half + 2, y1: y1 + half + 2, lines };
+    return road._m;
+}
+
+function offView(c) {
+    return c.x1 < view.x0 || c.x0 > view.x1 || c.y1 < view.y0 || c.y0 > view.y1;
+}
+
+function updateRoadCache() {
+    let n = 0;
+    for (const r of roads) n += r.points.length;
+    const sig = roads.length + ":" + n;
+    if (sig === roadSig) return;
+    roadSig = sig;
+
+    roadsSorted = roads.slice().sort((a, b) =>
+        roadSettings[a.type].width - roadSettings[b.type].width);
+
+    const nodes = new Map();
+    const add = (p, q, road) => {
+        const dx = Math.sign(q.x - p.x), dy = Math.sign(q.y - p.y);
+        const key = p.x + "," + p.y;
+        const s = roadSettings[road.type];
+        let node = nodes.get(key);
+        if (!node) {
+            node = { x: p.x, y: p.y, arms: new Map(), type: road.type };
+            nodes.set(key, node);
+        }
+        const k = dx + "," + dy;
+        const arm = node.arms.get(k);
+        if (!arm || s.width > arm.w) node.arms.set(k, { dx, dy, w: s.width, cw: s.cw });
+        if (s.width > roadSettings[node.type].width) node.type = road.type;
+    };
+
+    roads.forEach(r => {
+        const p = r.points;
+        for (let i = 0; i < p.length - 1; i++) {
+            add(p[i], p[i + 1], r);
+            add(p[i + 1], p[i], r);
+        }
+    });
+
+    roadNodes = [...nodes.values()].filter(n => n.arms.size >= 3);
+
+    driveSegs = [];
+    roads.forEach(r => {
+        if (r.type !== "driveway") return;
+        for (let i = 0; i < r.points.length - 1; i++) {
+            driveSegs.push({ a: r.points[i], b: r.points[i + 1] });
+        }
+    });
+}
+
+function drawRoadCurb(road) {
+    if (offView(roadCache(road))) return;
+    const s = roadSettings[road.type];
+    const p = road.points;
+    ctx.strokeStyle = s.curb;
+    ctx.fillStyle = s.curb;
+    ctx.lineWidth = s.width + 3.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (p.length === 1) {
+        ctx.beginPath();
+        ctx.arc(p[0].x, p[0].y, s.width / 2 + 1.75, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    }
+    tracePath(p);
+    ctx.stroke();
+}
+
+function drawRoadMarks(road) {
+    const c = roadCache(road);
+    if (offView(c)) return;
+    const s = roadSettings[road.type];
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 1.2;
+    s.marks.forEach((m, i) => {
+        if (!c.lines[i]) return;
+        ctx.strokeStyle = m.c;
+        ctx.setLineDash(m.d || []);
+        tracePath(c.lines[i]);
+        ctx.stroke();
+    });
+    ctx.setLineDash([]);
+}
+
+function drawNodes() {
+    ctx.lineCap = "butt";
+    roadNodes.forEach(n => {
+        if (n.x < view.x0 - 30 || n.x > view.x1 + 30 ||
+            n.y < view.y0 - 30 || n.y > view.y1 + 30) return;
+
+        const s = roadSettings[n.type];
+        const R = s.width / 2;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, R, 0, Math.PI * 2);
+        ctx.fill();
+
+        n.arms.forEach(a => {
+            if (!a.cw) return;
+            const len = Math.hypot(a.dx, a.dy);
+            const ux = a.dx / len, uy = a.dy / len;
+            const cx = n.x + ux * (R + 4), cy = n.y + uy * (R + 4);
+            const hw = a.w / 2 - 1.5;
+            ctx.strokeStyle = "rgba(255,255,255,0.85)";
+            ctx.lineWidth = 4;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(cx - uy * hw, cy + ux * hw);
+            ctx.lineTo(cx + uy * hw, cy - ux * hw);
+            ctx.stroke();
+        });
+        ctx.setLineDash([]);
+    });
+}
+
+function snapToRoad(world) {
+    let best = null, bestD = Infinity;
+    for (const road of roads) {
+        const p = road.points;
+        const half = roadSettings[road.type].width / 2;
+        for (let i = 0; i < p.length - 1; i++) {
+            const a = p[i], b = p[i + 1];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const len2 = dx * dx + dy * dy;
+            if (len2 === 0) continue;
+            let t = ((world.x - a.x) * dx + (world.y - a.y) * dy) / len2;
+            t = Math.max(0, Math.min(1, t));
+            const px = a.x + t * dx, py = a.y + t * dy;
+            const d = Math.hypot(world.x - px, world.y - py);
+            if (d < bestD) {
+                const cross = -dy * (world.x - px) + dx * (world.y - py);
+                best = { px, py, dx, dy, half, side: cross >= 0 ? 1 : -1 };
+                bestD = d;
+            }
+        }
+    }
+    if (!best || bestD > 40) return null;
+
+    const len = Math.hypot(best.dx, best.dy);
+    const off = (best.half + 1.5 + PARK_W / 2) * best.side;
+    return {
+        x: best.px + (-best.dy / len) * off,
+        y: best.py + (best.dx / len) * off
+    };
+}
+
+function addParkPoint(w) {
+    const s = snapToRoad(w);
+    if (!s || pointHitsWater(s.x, s.y, PARK_W / 2)) return;
+    const pts = currentPark.points;
+    const last = pts[pts.length - 1];
+    if (Math.hypot(s.x - last.x, s.y - last.y) >= 3) pts.push(s);
+}
+
+function finishPark() {
+    if (currentPark && currentPark.points.length < 2) {
+        const i = parks.indexOf(currentPark);
+        if (i !== -1) parks.splice(i, 1);
+    }
+    currentPark = null;
+    parking = false;
+}
+
+function drawPark(park) {
+    const p = park.points;
+    if (p.length < 2) return;
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#525866";
+    ctx.lineWidth = PARK_W;
+    tracePath(p);
+    ctx.stroke();
+    if (zoom >= 0.35) {
+        ctx.strokeStyle = "rgba(255,255,255,0.65)";
+        ctx.setLineDash([1, 11]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+}
+
+function drawLot(r, state) {
+    const w = r.x1 - r.x0, h = r.y1 - r.y0;
+    const hor = w >= h;
+    const L = hor ? w : h, D = hor ? h : w;
+    const depth = Math.min(10, D);
+
+    ctx.save();
+    if (state) ctx.globalAlpha = 0.78;
+    ctx.fillStyle = state === "bad" ? "#c94a4a" : "#525866";
+    ctx.fillRect(r.x0, r.y0, w, h);
+
+    if (zoom >= 0.35) {
+        ctx.strokeStyle = "rgba(255,255,255,0.65)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const seg = (u0, v0, u1, v1) => {
+            if (hor) { ctx.moveTo(r.x0 + u0, r.y0 + v0); ctx.lineTo(r.x0 + u1, r.y0 + v1); }
+            else { ctx.moveTo(r.x0 + v0, r.y0 + u0); ctx.lineTo(r.x0 + v1, r.y0 + u1); }
+        };
+        const free = (u, v) => {
+            const x = hor ? r.x0 + u : r.x0 + v;
+            const y = hor ? r.y0 + v : r.y0 + u;
+            return !driveSegs.some(s => distanceToSegment({ x, y }, s.a, s.b) < 7);
+        };
+        for (let u = 5; u < L - 2; u += 5) {
+            if (free(u, depth / 2)) seg(u, 0, u, depth);
+            if (D >= 28 && free(u, D - depth / 2)) seg(u, D - depth, u, D);
+        }
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function updateLotGhost(b) {
+    const rect = {
+        x0: Math.min(lotStart.x, b.x), y0: Math.min(lotStart.y, b.y),
+        x1: Math.max(lotStart.x, b.x), y1: Math.max(lotStart.y, b.y)
+    };
+    const w = rect.x1 - rect.x0, h = rect.y1 - rect.y0;
+    lotGhost = { rect, valid: w >= 10 && h >= 10 && canPlace(rect, true, selectedTool === "park") };
+}
+
+window.cellsBetween = cellsBetween;
+window.startRoad = startRoad;
+window.isRoadSegmentDuplicate = isRoadSegmentDuplicate;
+window.continueRoad = continueRoad;
+window.pointHitsWater = pointHitsWater;
+window.roadBlocked = roadBlocked;
+window.snapDriveway = snapDriveway;
+window.finishRoad = finishRoad;
+window.distanceToSegment = distanceToSegment;
+window.placeIntersection = placeIntersection;
+window.drawRailLine = drawRailLine;
+window.startRail = startRail;
+window.continueRail = continueRail;
+window.drawRoad = drawRoad;
+window.tracePath = tracePath;
+window.offsetPoints = offsetPoints;
+window.roadCache = roadCache;
+window.offView = offView;
+window.updateRoadCache = updateRoadCache;
+window.drawRoadCurb = drawRoadCurb;
+window.drawRoadMarks = drawRoadMarks;
+window.drawNodes = drawNodes;
+window.snapToRoad = snapToRoad;
+window.addParkPoint = addParkPoint;
+window.finishPark = finishPark;
+window.drawPark = drawPark;
+window.drawLot = drawLot;
+window.updateLotGhost = updateLotGhost;
+export { cellsBetween, startRoad, isRoadSegmentDuplicate, continueRoad, pointHitsWater, roadBlocked, snapDriveway, finishRoad, distanceToSegment, placeIntersection, drawRailLine, startRail, continueRail, drawRoad, tracePath, offsetPoints, roadCache, offView, updateRoadCache, drawRoadCurb, drawRoadMarks, drawNodes, snapToRoad, addParkPoint, finishPark, drawPark, drawLot, updateLotGhost };
