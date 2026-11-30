@@ -2,6 +2,57 @@
 // Камера: размер холста, координаты экран<->мир, масштабирование.
 // ======================================
 
+const MIN_CAMERA_ZOOM = 0.35;
+const MAX_CAMERA_ZOOM = 3;
+const CAMERA_OVERSCROLL = 120;
+
+function getSafeMinZoom() {
+    if (typeof minZoom === "number" && Number.isFinite(minZoom) && minZoom > 0) {
+        return Math.max(MIN_CAMERA_ZOOM, minZoom);
+    }
+    return MIN_CAMERA_ZOOM;
+}
+
+function clampZoomValue(val) {
+    const low = getSafeMinZoom();
+    if (!Number.isFinite(val)) return low;
+    return Math.max(low, Math.min(MAX_CAMERA_ZOOM, val));
+}
+
+function clampCamera() {
+    if (typeof canvas === "undefined" || !canvas) return;
+    if (!Number.isFinite(zoom) || zoom <= 0) {
+        zoom = getSafeMinZoom();
+    }
+
+    const viewW = canvas.clientWidth || window.innerWidth;
+    const viewH = canvas.clientHeight || window.innerHeight;
+    const worldW = (typeof mapWidth === "number" && typeof CELL === "number") ? mapWidth * CELL : 2000;
+    const worldH = (typeof mapHeight === "number" && typeof CELL === "number") ? mapHeight * CELL : 2000;
+
+    const scaledW = worldW * zoom;
+    const scaledH = worldH * zoom;
+
+    if (scaledW <= viewW) {
+        cameraX = (viewW - scaledW) / 2;
+    } else {
+        const minX = viewW - scaledW - CAMERA_OVERSCROLL;
+        const maxX = CAMERA_OVERSCROLL;
+        cameraX = Math.max(minX, Math.min(maxX, cameraX));
+    }
+
+    if (scaledH <= viewH) {
+        cameraY = (viewH - scaledH) / 2;
+    } else {
+        const minY = viewH - scaledH - CAMERA_OVERSCROLL;
+        const maxY = CAMERA_OVERSCROLL;
+        cameraY = Math.max(minY, Math.min(maxY, cameraY));
+    }
+
+    if (!Number.isFinite(cameraX)) cameraX = 0;
+    if (!Number.isFinite(cameraY)) cameraY = 0;
+}
+
 // ======================================
 // 3. РАЗМЕР ЭКРАНА
 // ======================================
@@ -14,6 +65,7 @@ function resize() {
     canvas.height = rect.height * devicePixelRatio;
 
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    clampCamera();
     render();
 }
 
@@ -26,9 +78,10 @@ new ResizeObserver(resize).observe(canvas);
 // ======================================
 
 function screenToWorld(x, y) {
+    const safeZoom = (Number.isFinite(zoom) && zoom > 0) ? zoom : getSafeMinZoom();
     return {
-        x: (x - cameraX) / zoom,
-        y: (y - cameraY) / zoom
+        x: (x - cameraX) / safeZoom,
+        y: (y - cameraY) / safeZoom
     };
 }
 
@@ -68,11 +121,12 @@ function changeZoom(value) {
     const worldX = (centerX - cameraX) / zoom;
     const worldY = (centerY - cameraY) / zoom;
 
-    zoom = Math.max(minZoom, Math.min(3, zoom * value));
+    zoom = clampZoomValue(zoom * value);
 
     cameraX = centerX - worldX * zoom;
     cameraY = centerY - worldY * zoom;
 
+    clampCamera();
     render();
 }
 
@@ -97,4 +151,5 @@ window.inBounds = inBounds;
 window.cellCenter = cellCenter;
 window.localXY = localXY;
 window.changeZoom = changeZoom;
-export { resize, screenToWorld, getCell, inBounds, cellCenter, localXY, changeZoom };
+window.clampCamera = clampCamera;
+export { resize, screenToWorld, getCell, inBounds, cellCenter, localXY, changeZoom, clampCamera };
