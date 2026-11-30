@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#121316">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Mini City</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+    <div class="hdr-left">
+        <span>MINI CITY</span>
+        <span class="hdr-badge" id="hdrMapSize">128×128</span>
+    </div>
+    <div class="hdr-right">
+        <button id="goalsBtn" title="Цели">🎯</button>
+        <button id="settingsBtn" title="Настройки">⚙️</button>
+        <button id="openMarketBtn" title="Ручной рынок продажи руды и слитков">Рынок</button>
+        <button id="hudToggleBtn" title="Показать/скрыть сводку города">Сводка</button>
+        <button id="openSaveModalBtn" title="Сохранения и JSON">Сейвы</button>
+    </div>
+</header>
+
+<div id="simbar">
+    <div class="sim-top-row">
+        <div class="sim-stats">
+            <span class="stat-pill" id="hudMoney">$25 000</span>
+            <span class="stat-pill" id="hudIncome">+$0/д</span>
+            <span class="stat-pill" id="hudWorldTrade" title="Склады сырья/слитков и выручка рынка">Скл: 0/0 · Рын $0</span>
+        </div>
+        <button class="cal-pill" id="hudDay" title="Открыть календарь города">📅 1 Янв · Д.1</button>
+    </div>
+    <div class="sim-speeds">
+        <button id="speedPause" title="Пауза"><svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg></button>
+        <button id="speed05" title="Замедленно 0.5×">0.5×</button>
+        <button id="speed1" class="active" title="Обычная скорость 1×">1×</button>
+        <button id="speed2" title="Ускоренно 2×">2×</button>
+        <button id="speed3" title="Быстро 3×">3×</button>
+        <button id="speed10" title="Очень быстро 10×">10×</button>
+    </div>
+</div>
+
+<div id="filterbar" title="Фильтры карты"></div>
+
+<div id="toolbar">
+    <button class="active" data-tool="road" title="Дороги"><i>🛣️</i><span>Дороги</span></button>
+    <button data-tool="res" title="Жилая застройка"><i>🏠</i><span>Жилые</span></button>
+    <button data-tool="com" title="Коммерция"><i>🏪</i><span>Коммерция</span></button>
+    <button data-tool="ind" title="Промышленная зона"><i>🏭</i><span>Промзона</span></button>
+    <button data-tool="resources" title="Добыча и НПЗ"><i>⛏️</i><span>Добыча</span></button>
+    <button data-tool="rail" title="Ж/Д и станции"><i>🚆</i><span>Ж/Д</span></button>
+    <button data-tool="utility" title="Коммунальные сети"><i>⚡</i><span>Коммуналка</span></button>
+    <button data-tool="services" title="Городские услуги"><i>🚑</i><span>Услуги</span></button>
+    <button data-tool="park" title="Парки"><i>🌳</i><span>Парки</span></button>
+    <button data-tool="port" title="Порт"><i>⚓</i><span>Порт</span></button>
+    <button data-tool="terrain" title="Ландшафт"><i>⛰️</i><span>Ландшафт</span></button>
+    <button data-tool="erase" title="Ластик"><i>🧽</i><span>Ластик</span></button>
+    <button data-tool="move" title="Обзор карты"><i>🧭</i><span>Обзор</span></button>
+</div>
+
+<div id="terrbar" class="subbar hidden"></div>
+<div id="parkbar" class="subbar hidden"></div>
+<div id="portbar" class="subbar hidden"></div>
+<div id="roadbar" class="subbar"></div>
+<div id="railbar" class="subbar hidden"></div>
+<div id="utilbar" class="subbar hidden"></div>
+<div id="srvbar" class="subbar hidden"></div>
+<div id="resbar" class="subbar hidden"></div>
+<div id="buildbar" class="subbar hidden">
+    <button id="rotate">↻ Повернуть</button>
+</div>
+
+<div id="mapWrap">
+<canvas id="map"></canvas>
+<div id="nightOverlay"></div>
+<div id="demandBox"></div><div id="demandBox2"></div><div id="seasonTint"></div><canvas id="heatCv"></canvas><canvas id="fxCv"></canvas><canvas id="metroCv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><canvas id="lockCv" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><canvas id="miniMap" width="96" height="96"></canvas>
+<button id="quickRotateBtn" class="hidden">↻ Повернуть</button>
+<div id="heatLegend" class="hidden"></div>
+<div id="buildPreviewHint" class="hidden"></div>
+<div id="toast"></div>
+</div>
+
+<div id="bottom">
+    <button id="zoomOut" title="Отдалить" aria-label="Отдалить"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+    <button id="zoomIn" title="Приблизить" aria-label="Приблизить"><svg viewBox="0 0 16 16"><path d="M3 8h10M8 3v10"/></svg></button>
+    <button id="undoBtn" title="Отмена (Ctrl+Z)" disabled>↶</button>
+    <button id="grid" title="Сетка">▦</button>
+    <button id="clear">Сброс</button>
+    <button id="menuBtn">☰ Меню</button>
+</div>
+
+<div id="saveModal" class="hidden">
+    <div class="modal-card">
+        <div class="modal-hdr">
+            <span>Сохранения города</span>
+            <button id="closeSaveModalBtn">✕</button>
+        </div>
+        <div class="modal-row">
+            <div class="modal-slot-info" id="slotInfo1">Слот 1: пусто</div>
+            <button>Сохр.</button>
+            <button>Загр.</button>
+            <button class="slot-del-btn">✕</button>
+        </div>
+        <div class="modal-row">
+            <div class="modal-slot-info" id="slotInfo2">Слот 2: пусто</div>
+            <button>Сохр.</button>
+            <button>Загр.</button>
+            <button class="slot-del-btn">✕</button>
+        </div>
+        <div class="modal-row">
+            <div class="modal-slot-info" id="slotInfo3">Слот 3: пусто</div>
+            <button>Сохр.</button>
+            <button>Загр.</button>
+            <button class="slot-del-btn">✕</button>
+        </div>
+        <div class="modal-row" style="justify-content:space-between;padding-top:4px;border-top:1px solid #363940;">
+            <button id="exportBtn" style="flex:1;">Экспорт JSON ↓</button>
+            <button id="importBtn" style="flex:1;">Импорт JSON ↑</button>
+            <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+        </div>
+    </div>
+</div>
+
+<div id="calendarModal" class="hidden">
+    <div class="modal-card" style="max-width:400px;">
+        <div class="modal-hdr">
+            <span>Календарь города</span>
+            <button id="closeCalendarModalBtn">✕</button>
+        </div>
+        <div class="cal-summary-box" id="calendarSummaryBox"></div>
+        <div class="cal-header-bar">
+            <button id="calPrevMonthBtn" title="Предыдущий месяц">◀</button>
+            <div class="cal-month-title" id="calMonthTitle">Январь Год 1</div>
+            <button id="calNextMonthBtn" title="Следующий месяц">▶</button>
+        </div>
+        <div class="cal-weekdays">
+            <span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="modal-row" style="justify-content:space-between;">
+            <button id="calJumpTodayBtn" style="flex:1;">К текущей дате</button>
+            <button id="calAdvanceDayBtn" style="flex:1;">+1 день симуляции</button>
+        </div>
+    </div>
+</div>
+
+<div id="marketModal" class="hidden">
+    <div class="modal-card" style="max-width:420px;">
+        <div class="modal-hdr">
+            <span>Рынок сырья и слитков</span>
+            <button id="closeMarketModalBtn">✕</button>
+        </div>
+        <div class="modal-slot-info" id="marketSummaryLine">Склады пусты · Выручка: $0</div>
+        <div class="market-list" id="marketList"></div>
+    </div>
+</div>
+
+<div id="menu">
+    <h1>MINI CITY</h1>
+    <button id="continueBtn" style="display:none;background:linear-gradient(180deg,#2f8f55,#1f6a3c);border-color:#4ade80">▶ Продолжить (автосейв)</button>
+    <p>Сохранённые города</p>
+    <div id="menuSlots" style="display:flex;flex-direction:column;gap:5px;width:min(360px,100%);margin-bottom:6px;">
+        <div class="slot-row">
+            <button class="menu-slot-btn" data-slot="1">Слот 1: пусто</button>
+            <button class="slot-del-btn" data-del-slot="1" title="Удалить слот 1">✕</button>
+        </div>
+        <div class="slot-row">
+            <button class="menu-slot-btn" data-slot="2">Слот 2: пусто</button>
+            <button class="slot-del-btn" data-del-slot="2" title="Удалить слот 2">✕</button>
+        </div>
+        <div class="slot-row">
+            <button class="menu-slot-btn" data-slot="3">Слот 3: пусто</button>
+            <button class="slot-del-btn" data-del-slot="3" title="Удалить слот 3">✕</button>
+        </div>
+    </div>
+    <p>Конструктор и генератор мира</p>
+    <div class="world-builder-box">
+        <div id="worldBiomeBar" class="biome-grid">
+            <button data-biome="dry">🏜 Без воды</button>
+            <button data-biome="green">🌿 Зелёная равнина</button>
+            <button data-biome="river" class="active">🏞 Извилистая река</button>
+            <button data-biome="delta">🌊 Дельта и притоки</button>
+            <button data-biome="sea">🏖 Морское побережье</button>
+            <button data-biome="bay_river">⚓ Залив и устье реки</button>
+            <button data-biome="archipelago">🏝 Архипелаг и озёра</button>
+        </div>
+        <div class="world-preview-row">
+            <canvas id="worldPreviewCanvas" width="112" height="112"></canvas>
+            <div class="world-sliders">
+                <label>Уровень воды: <b id="waterLevelVal">50%</b>
+                    <input type="range" id="waterLevelSlider" min="15" max="95" step="5" value="50">
+                </label>
+                <label>Извилистость / рельеф: <b id="roughnessVal">55%</b>
+                    <input type="range" id="roughnessSlider" min="10" max="100" step="5" value="55">
+                </label>
+                <label>Пляжи и отмели: <b id="beachLevelVal">60%</b>
+                    <input type="range" id="beachLevelSlider" min="0" max="100" step="10" value="60">
+                </label>
+            </div>
+        </div>
+        <div class="world-seed-row">
+            <input type="text" id="worldSeedInput" value="482910" placeholder="Код мира (Seed)">
+            <button id="newSeedBtn" title="Новый случайный код">🎲</button>
+            <button id="regenWorldBtn" style="background:#284632;border-color:#4b7d5b;">⟳ Создать</button>
+        </div>
+    </div>
+    <p>Размер новой карты · 1 клетка = 10 × 10 м</p>
+    <button data-size="64">64 × 64 (0.41 км² · 640×640 м)</button>
+    <button data-size="128">128 × 128 (1.64 км² · 1.28×1.28 км)</button>
+    <button data-size="256">256 × 256 (6.55 км² · 2.56×2.56 км)</button>
+    <button data-size="512">512 × 512 (26.2 км² · 5.12×5.12 км)</button>
+    <button data-size="1024">1024 × 1024 (104.9 км² · 10.2×10.2 км)</button>
+    <button data-size="2048">2048 × 2048 (419.4 км² · 20.5×20.5 км)</button>
+    <button data-size="5096">5096 × 5096 (2596.9 км² · 51.0×51.0 км)</button>
+    <button data-size="10192">10192 × 10192 (10 387 км² · 102×102 км)</button>
+</div>
+
+
+
+<div id="mcModal" class="hidden"><div class="modal-card" style="max-width:400px"><div class="modal-hdr"><span id="mcTitle"></span><button id="mcClose">✕</button></div><div class="mc-body" id="mcBody"></div><div class="modal-row" id="mcFoot"></div></div></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- Дополнения: оборачивают функции основных модулей, поэтому грузятся последними и в этом порядке -->
+<script type="module" src="main.js"></script>
+</body>
+</html>
