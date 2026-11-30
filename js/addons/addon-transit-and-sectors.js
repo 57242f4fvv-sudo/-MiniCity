@@ -69,9 +69,8 @@ const _g=getSaveData;getSaveData=function(){const d=_g();if(U)d.unlock=[...U];re
 const _a=applySaveData;applySaveData=function(d){const r=_a(d);if(r)U=(d&&d.unlock&&mapWidth>128)?new Set(d.unlock):null;return r};
 $('menu').addEventListener('click',e=>{if(e.target.closest('[data-size]'))setTimeout(init,120)});
 
-/* ---- защита от случайных нажатий на закрытые территории ---- */
 const SAFE_HOLD_MS=420,DRAG_TOL_PX=9,TOAST_CD_MS=1100;
-let lastLockToast=0,pendingSectorOffer=null;
+let lastLockToast=0;
 function warnLocked(msg){const now=Date.now();if(now-lastLockToast>TOAST_CD_MS){lastLockToast=now;showToast(msg||'🔒 Территория закрыта (удерживайте или выберите «Обзор»)')}}
 function isModalOpen(){return !['mcModal','saveModal','marketModal','calendarModal'].every(id=>{const el=$(id);return !el||el.classList.contains('hidden')})}
 
@@ -94,9 +93,8 @@ function sectorAt(e){const r=$('map').getBoundingClientRect();return [(e.clientX
 const act=new Map();
 
 function clearHold(rec){if(rec&&rec.holdTimer){clearTimeout(rec.holdTimer);rec.holdTimer=null}}
-function cancelAllHolds(){for(const rec of act.values())clearHold(rec);pendingSectorOffer=null}
+function cancelAllHolds(){for(const rec of act.values())clearHold(rec)}
 
-/* Блокируем случайное рисование/строительство/стирание на закрытых секторах */
 $('mapWrap').addEventListener('pointerdown',e=>{
 if(!U||e.target.closest('button')||isModalOpen())return;
 if(act.size>=1){cancelAllHolds();for(const rec of act.values())rec.multi=true}
@@ -127,8 +125,6 @@ warnLocked('🔒 Закрытая территория: действие пре�
 }
 },true);
 
-/* В режиме «Обзор» (move) случайный быстрый тап НЕ открывает окно покупки сразу:
-   для открытия окна сектора нужно осознанное удержание (~420 мс) без сдвига и без мультитача */
 window.addEventListener('pointerup',e=>{
 const rec=act.get(e.pointerId);
 clearHold(rec);
@@ -147,12 +143,11 @@ clearHold(rec);
 act.delete(e.pointerId);
 },true);
 
-/* ---- туман над закрытыми секторами + индикатор безопасного удержания ---- */
 const cv=$('lockCv'),c=cv.getContext('2d');
 function draw(){const w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}c.clearRect(0,0,w,h);if(!U)return;const n=N(),S=SEC*zoom,cs=cost();
 c.textAlign='center';c.textBaseline='middle';
 for(let a=Math.max(0,Math.floor(-cameraX/S));a<n&&a*S+cameraX<w;a++)for(let b=Math.max(0,Math.floor(-cameraY/S));b<n&&b*S+cameraY<h;b++){const x=a*S+cameraX,y=b*S+cameraY;
-if(U.has(key(a,b))){c.strokeStyle='rgba(74,222,128,.7)';c.lineWidth=2;c.strokeRect(x,y,S,S);continue}
+if(U.has(key(a,b)))continue;
 c.fillStyle='rgba(10,12,18,.62)';c.fillRect(x,y,S,S);c.strokeStyle='rgba(200,205,215,.5)';c.lineWidth=2;c.setLineDash([10,8]);c.strokeRect(x,y,S,S);c.setLineDash([]);
 const x0=Math.max(x,0),x1=Math.min(x+S,w),y0=Math.max(y,0),y1=Math.min(y+S,h),cx=(x0+x1)/2,cy=(y0+y1)/2;if(x1-x0<70||y1-y0<50)continue;
 c.fillStyle='#fff';c.font='28px sans-serif';c.fillText('🔒',cx,cy-14);c.font='700 13px sans-serif';c.fillStyle='#ffd966';c.fillText('$'+cs.toLocaleString('ru-RU'),cx,cy+12);c.font='600 10px sans-serif';c.fillStyle='rgba(226,232,240,.8)';c.fillText('удерживай в «Обзоре»',cx,cy+29)}}
