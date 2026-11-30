@@ -2,6 +2,18 @@
 // Здания и объекты: форма, размещение, порт, трубы, зоны добычи, удаление.
 // ======================================
 
+function normalizeRot(rot) {
+    if (typeof rot === "number" && Number.isFinite(rot)) {
+        return ((Math.round(rot) % 4) + 4) % 4;
+    }
+    return rot ? 1 : 0;
+}
+
+function getRotatedDims(w, h, rot) {
+    const r = normalizeRot(rot);
+    return (r % 2 === 1) ? { w: h, h: w } : { w, h };
+}
+
 function startPipe(pt) {
     currentPipe = { points: [pt] };
     pipes.push(currentPipe);
@@ -84,7 +96,7 @@ function computeWaterNetwork() {
     const waterSources = [];
     const connectedPipes = new Set();
     const suppliedBuildings = new Set();
-    const pipeContacts = []; // { x, y, kind: "pump" | "building" }
+    const pipeContacts = [];
 
     for (let idx = 0; idx < buildings.length; idx++) {
         const b = buildings[idx];
@@ -159,7 +171,6 @@ function drawPipes() {
         tracePath(p);
         ctx.stroke();
 
-        // Пунктирная ось подземной магистрали
         ctx.strokeStyle = hasWater ? "#dcfce7" : "#e0f2fe";
         ctx.lineWidth = Math.max(1.2, 1.5 / zoom);
         ctx.setLineDash([5, 5]);
@@ -168,7 +179,6 @@ function drawPipes() {
         ctx.setLineDash([]);
     }
 
-    // Точки соприкосновения труб с водокачками и зданиями
     for (const c of net.pipeContacts) {
         ctx.beginPath();
         ctx.arc(c.x, c.y, Math.max(4.5, 5 / zoom), 0, Math.PI * 2);
@@ -181,13 +191,174 @@ function drawPipes() {
     ctx.restore();
 }
 
+// Возвращает набор под-прямоугольников для точного хитбокса сложной формы внутри bounding rect r
+function getShapeSubRects(r, shape, rot, pad = 0) {
+    const x0 = r.x0 - pad, y0 = r.y0 - pad, x1 = r.x1 + pad, y1 = r.y1 + pad;
+    const w = x1 - x0, h = y1 - y0;
+    const d = normalizeRot(rot);
+
+    if (shape === "L") {
+        const armX = 0.46, armY = 0.46;
+        // rot 0: левая вертикальная стойка + нижняя горизонтальная полка (вырез в правом верхнем углу!)
+        // rot 1: верхняя горизонтальная полка + правая вертикальная стойка (вырез в левом нижнем углу)
+        // rot 2: правая вертикальная стойка + верхняя горизонтальная полка (вырез в левом нижнем углу)
+        // rot 3: нижняя горизонтальная полка + левая вертикальная стойка (вырез в правом верхнем углу)
+        if (d === 0) {
+            return [
+                { x0, y0, x1: x0 + w * armX, y1 },
+                { x0, y0: y1 - h * armY, x1, y1 }
+            ];
+        }
+        if (d === 1) {
+            return [
+                { x0, y0, x1, y1: y0 + h * armY },
+                { x0: x1 - w * armX, y0, x1, y1 }
+            ];
+        }
+        if (d === 2) {
+            return [
+                { x0: x1 - w * armX, y0, x1, y1 },
+                { x0, y0, x1, y1: y0 + h * armY }
+            ];
+        }
+        return [
+            { x0, y0: y1 - h * armY, x1, y1 },
+            { x0, y0, x1: x0 + w * armX, y1 }
+        ];
+    }
+
+    if (shape === "U") {
+        if (d === 0) {
+            return [
+                { x0, y0, x1: x0 + w * 0.28, y1 },
+                { x0: x1 - w * 0.28, y0, x1, y1 },
+                { x0, y0: y1 - h * 0.35, x1, y1 }
+            ];
+        }
+        if (d === 1) {
+            return [
+                { x0, y0, x1, y1: y0 + h * 0.28 },
+                { x0, y0: y1 - h * 0.28, x1, y1 },
+                { x0, y0, x1: x0 + w * 0.35, y1 }
+            ];
+        }
+        if (d === 2) {
+            return [
+                { x0, y0, x1: x0 + w * 0.28, y1 },
+                { x0: x1 - w * 0.28, y0, x1, y1 },
+                { x0, y0, x1, y1: y0 + h * 0.35 }
+            ];
+        }
+        return [
+            { x0, y0, x1, y1: y0 + h * 0.28 },
+            { x0, y0: y1 - h * 0.28, x1, y1 },
+            { x0: x1 - w * 0.35, y0, x1, y1 }
+        ];
+    }
+
+    if (shape === "cross") {
+        const a = 0.28, b = 0.72;
+        return [
+            { x0: x0 + w * a, y0, x1: x0 + w * b, y1 },
+            { x0, y0: y0 + h * a, x1, y1: y0 + h * b }
+        ];
+    }
+
+    return [{ x0, y0, x1, y1 }];
+}
+
+function pointInShape(px, py, r, shape, rot, pad = 0) {
+    const x0 = r.x0 - pad, y0 = r.y0 - pad, x1 = r.x1 + pad, y1 = r.y1 + pad;
+    if (px < x0 || px > x1 || py < y0 || py > y1) return false;
+    const w = x1 - x0, h = y1 - y0;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+
+    if (shape === "circle" || shape === "pill") {
+        const rx = Math.max(0.001, w / 2), ry = Math.max(0.001, h / 2);
+        const dx = (px - cx) / rx, dy = (py - cy) / ry;
+        return dx * dx + dy * dy <= 1.02;
+    }
+
+    if (shape === "diag_panel") {
+        const rx = Math.max(0.001, w * 0.56);
+        const ry = Math.max(0.001, Math.min(h * 0.34, w * 0.16));
+        return Math.abs(px - cx) / rx + Math.abs(py - cy) / ry <= 1.02;
+    }
+
+    if (shape === "diamond") {
+        const rx = Math.max(0.001, w / 2), ry = Math.max(0.001, h / 2);
+        return Math.abs(px - cx) / rx + Math.abs(py - cy) / ry <= 1.02;
+    }
+
+    if (shape === "L" || shape === "U" || shape === "cross") {
+        const subs = getShapeSubRects(r, shape, rot, pad);
+        return subs.some(s => px >= s.x0 && px <= s.x1 && py >= s.y0 && py <= s.y1);
+    }
+
+    return true;
+}
+
+function shapesOverlap(rA, shapeA, rotA, rB, shapeB, rotB, pad = 1) {
+    const ax0 = rA.x0 - pad, ay0 = rA.y0 - pad, ax1 = rA.x1 + pad, ay1 = rA.y1 + pad;
+    const bx0 = rB.x0 - pad, by0 = rB.y0 - pad, bx1 = rB.x1 + pad, by1 = rB.y1 + pad;
+    if (ax0 >= bx1 || ax1 <= bx0 || ay0 >= by1 || ay1 <= by0) return false;
+
+    const sA = shapeA || "rect";
+    const sB = shapeB || "rect";
+
+    // Если обе формы составные прямоугольные (L / U / cross), проверяем пары под-прямоугольников напрямую
+    if ((sA === "L" || sA === "U" || sA === "cross") && (sB === "L" || sB === "U" || sB === "cross")) {
+        const subsA = getShapeSubRects(rA, sA, rotA, pad);
+        const subsB = getShapeSubRects(rB, sB, rotB, pad);
+        for (const a of subsA) {
+            for (const b of subsB) {
+                if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) return true;
+            }
+        }
+        return false;
+    }
+
+    // Если одна из форм L/U/cross, проверяем пересечение её под-прямоугольников с другой формой
+    if (sA === "L" || sA === "U" || sA === "cross") {
+        const subsA = getShapeSubRects(rA, sA, rotA, pad);
+        for (const sub of subsA) {
+            if (shapesOverlap(sub, "rect", 0, rB, sB, rotB, 0)) return true;
+        }
+        return false;
+    }
+    if (sB === "L" || sB === "U" || sB === "cross") {
+        const subsB = getShapeSubRects(rB, sB, rotB, pad);
+        for (const sub of subsB) {
+            if (shapesOverlap(rA, sA, rotA, sub, "rect", 0, 0)) return true;
+        }
+        return false;
+    }
+
+    // Для круглых, ромбовидных, диагональных и прямоугольных форм делаем точную сетку сэмплирования внутри пересечения bbox
+    const ix0 = Math.max(ax0, bx0), iy0 = Math.max(ay0, by0);
+    const ix1 = Math.min(ax1, bx1), iy1 = Math.min(ay1, by1);
+    if (ix0 >= ix1 || iy0 >= iy1) return false;
+
+    const stepsX = Math.max(5, Math.min(18, Math.ceil((ix1 - ix0) / 3)));
+    const stepsY = Math.max(5, Math.min(18, Math.ceil((iy1 - iy0) / 3)));
+    for (let i = 0; i <= stepsX; i++) {
+        const px = ix0 + ((ix1 - ix0) * i) / stepsX;
+        for (let j = 0; j <= stepsY; j++) {
+            const py = iy0 + ((iy1 - iy0) * j) / stepsY;
+            if (pointInShape(px, py, rA, sA, rotA, pad) && pointInShape(px, py, rB, sB, rotB, pad)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 function eraseAt(point) {
     for (let i = buildings.length - 1; i >= 0; i--) {
         const b = buildings[i];
+        const t = buildingTypes[b.type] || buildingTypes.house;
         const r = buildingRect(b.x, b.y, b.type, b.rotated);
-        const m = 2;
-        if (point.x >= r.x0 - m && point.x <= r.x1 + m &&
-            point.y >= r.y0 - m && point.y <= r.y1 + m) {
+        if (pointInShape(point.x, point.y, r, t.shape || "rect", b.rotated, 2)) {
             buildings.splice(i, 1);
             return;
         }
@@ -299,6 +470,7 @@ function eraseAlong(x0, y0, x1, y1) {
 function shapePath(r, shape, rotated) {
     const w = r.x1 - r.x0, h = r.y1 - r.y0;
     const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    const d = normalizeRot(rotated);
     ctx.beginPath();
     if (shape === "circle") {
         ctx.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2);
@@ -309,11 +481,29 @@ function shapePath(r, shape, rotated) {
         } else {
             ctx.rect(r.x0, r.y0, w, h);
         }
+    } else if (shape === "diag_panel") {
+        const rx = w * 0.56;
+        const ry = Math.min(h * 0.34, w * 0.16);
+        ctx.moveTo(cx, cy - ry);
+        ctx.lineTo(cx + rx, cy);
+        ctx.lineTo(cx, cy + ry);
+        ctx.lineTo(cx - rx, cy);
+        ctx.closePath();
     } else if (shape === "diamond") {
         ctx.moveTo(cx, r.y0);
         ctx.lineTo(r.x1, cy);
         ctx.lineTo(cx, r.y1);
         ctx.lineTo(r.x0, cy);
+        ctx.closePath();
+    } else if (shape === "triangle") {
+        const triSets = [
+            [[cx, r.y0], [r.x1, r.y1], [r.x0, r.y1]],
+            [[r.x0, r.y0], [r.x1, cy], [r.x0, r.y1]],
+            [[r.x0, r.y0], [r.x1, r.y0], [cx, r.y1]],
+            [[r.x1, r.y0], [r.x1, r.y1], [r.x0, cy]]
+        ];
+        const pts = triSets[d];
+        pts.forEach(([px, py], i) => { if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
         ctx.closePath();
     } else if (shape === "hex" || shape === "oct") {
         const n = shape === "hex" ? 6 : 8;
@@ -326,18 +516,26 @@ function shapePath(r, shape, rotated) {
         ctx.closePath();
     } else if (shape === "L") {
         const armX = 0.46, armY = 0.46;
-        const p = rotated
-            ? [[0, 0], [1, 0], [1, armY], [armX, armY], [armX, 1], [0, 1]]
-            : [[0, 0], [armX, 0], [armX, 1 - armY], [1, 1 - armY], [1, 1], [0, 1]];
+        const lSets = [
+            [[0, 0], [armX, 0], [armX, 1 - armY], [1, 1 - armY], [1, 1], [0, 1]],
+            [[0, 0], [1, 0], [1, armY], [armX, armY], [armX, 1], [0, 1]],
+            [[1 - armX, 0], [1, 0], [1, 1], [0, 1], [0, armY], [1 - armX, armY]],
+            [[0, 0], [1, 0], [1, 1], [1 - armX, 1], [1 - armX, 1 - armY], [0, 1 - armY]]
+        ];
+        const p = lSets[d];
         p.forEach(([u, v], i) => {
             const x = r.x0 + u * w, y = r.y0 + v * h;
             if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
         });
         ctx.closePath();
     } else if (shape === "U") {
-        const p = rotated
-            ? [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0.72], [0.65, 0.72], [0.65, 0.28], [0, 0.28]]
-            : [[0, 0], [0.28, 0], [0.28, 0.65], [0.72, 0.65], [0.72, 0], [1, 0], [1, 1], [0, 1]];
+        const uSets = [
+            [[0, 0], [0.28, 0], [0.28, 0.65], [0.72, 0.65], [0.72, 0], [1, 0], [1, 1], [0, 1]],
+            [[0, 0], [1, 0], [1, 0.28], [0.35, 0.28], [0.35, 0.72], [1, 0.72], [1, 1], [0, 1]],
+            [[0, 0], [1, 0], [1, 1], [0.72, 1], [0.72, 0.35], [0.28, 0.35], [0.28, 1], [0, 1]],
+            [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0.72], [0.65, 0.72], [0.65, 0.28], [0, 0.28]]
+        ];
+        const p = uSets[d];
         p.forEach(([u, v], i) => {
             const x = r.x0 + u * w, y = r.y0 + v * h;
             if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
@@ -370,7 +568,6 @@ function oreZoneArea(z) {
 function makeOreZone(rect, oreType) {
     const info = ORE_TYPES[oreType] || ORE_TYPES.iron;
     const area = Math.max(100, (rect.x1 - rect.x0) * (rect.y1 - rect.y0));
-    // Чем больше выделенная площадь месторождения, тем больше руды в нём залегает
     const totalOre = Math.round(area * info.orePerPx * 28);
     const specks = [];
     const count = Math.min(90, Math.max(6, Math.round(area / 450)));
@@ -393,7 +590,6 @@ function makeOreZone(rect, oreType) {
 }
 
 function findMatchingOreZone(b, oreType) {
-    // Ищем месторождение нужного типа, которое покрывает здание или находится рядом (в пределах 90 px)
     let best = null;
     let bestDist = Infinity;
     for (const z of oreZones) {
@@ -466,9 +662,8 @@ function updateOreZoneGhost(b) {
 
 function buildingRect(x, y, type, rotated) {
     const t = buildingTypes[type] || buildingTypes.house;
-    const w = rotated ? t.h : t.w;
-    const h = rotated ? t.w : t.h;
-    return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
+    const dims = getRotatedDims(t.w, t.h, rotated);
+    return { x0: x - dims.w / 2, y0: y - dims.h / 2, x1: x + dims.w / 2, y1: y + dims.h / 2 };
 }
 
 function hitsRoad(r, skipDrive) {
@@ -510,32 +705,33 @@ function rectIntersectsOreZone(r) {
 }
 
 function canPlace(r, isLot, ignoreRoads, placingMode) {
-    // placingMode: "zone" | "facility" | undefined
     if (r.x0 < 0 || r.y0 < 0 ||
         r.x1 > mapWidth * CELL || r.y1 > mapHeight * CELL) return false;
 
-    // При выделении области месторождения разрешаем выделять её поверх дорог, парковок и зданий
     if (placingMode === "zone") {
         return !hitsWater(r);
     }
 
     const onOreZone = rectIntersectsOreZone(r);
 
-    // Если ставим здание на месторождении — разрешаем ТОЛЬКО здания, взаимосвязанные с ресурсами (добыча, переработка, НПЗ)
     if (!isLot && onOreZone && !isResourceLinkedBuildingType(selectedBuilding)) {
         return false;
     }
 
+    const candType = buildingTypes[selectedBuilding];
+    const candShape = isLot ? "rect" : ((candType && candType.shape) || "rect");
+    const candRot = isLot ? 0 : buildingRotated;
+
     for (const b of buildings) {
+        const bt = buildingTypes[b.type] || buildingTypes.house;
         const o = buildingRect(b.x, b.y, b.type, b.rotated);
-        if (r.x0 < o.x1 + 1 && r.x1 > o.x0 - 1 &&
-            r.y0 < o.y1 + 1 && r.y1 > o.y0 - 1) return false;
+        if (shapesOverlap(r, candShape, candRot, o, bt.shape || "rect", b.rotated, 1)) return false;
     }
     for (const l of lots) {
-        if (r.x0 < l.x1 && r.x1 > l.x0 && r.y0 < l.y1 && r.y1 > l.y0) return false;
+        if (shapesOverlap(r, candShape, candRot, l, "rect", 0, 0)) return false;
     }
     for (const g of greens) {
-        if (r.x0 < g.x1 && r.x1 > g.x0 && r.y0 < g.y1 && r.y1 > g.y0) return false;
+        if (shapesOverlap(r, candShape, candRot, g, "rect", 0, 0)) return false;
     }
     if (hitsWater(r)) return false;
     return ignoreRoads || !hitsRoad(r, isLot);
@@ -557,7 +753,6 @@ function drawBuilding(r, type, state, cat, rotated) {
     ctx.save();
     if (state) ctx.globalAlpha = 0.78;
 
-    // Мягкая тень
     ctx.fillStyle = "rgba(10, 18, 12, 0.25)";
     ctx.save();
     ctx.translate(2, 2);
@@ -565,18 +760,15 @@ function drawBuilding(r, type, state, cat, rotated) {
     ctx.fill();
     ctx.restore();
 
-    // Чистый корпус здания без полосок и узоров
     ctx.fillStyle = state === "bad" ? "#c94a4a" : t.color;
     shapePath(r, shape, rotated);
     ctx.fill();
 
-    // Аккуратный контур
     ctx.strokeStyle = "rgba(25, 30, 36, 0.7)";
     ctx.lineWidth = 1.1;
     shapePath(r, shape, rotated);
     ctx.stroke();
 
-    // Радиус действия услуг показываем только при размещении призрака или в соответствующем фильтре услуги
     const showSrvRing = (state === "ghost" || state === "bad") ||
         (t.srv === "med" && activeFilter === "srv_med") ||
         (t.srv === "fire" && activeFilter === "srv_fire") ||
@@ -595,7 +787,6 @@ function drawBuilding(r, type, state, cat, rotated) {
         ctx.restore();
     }
 
-    // Буква-значок (только для коммуналки и служб; у жилых, коммерции и промзоны убрано)
     const ch = t.util
         ? { power: "Э", water: "В", trash: "М" }[t.util]
         : (t.srv ? { med: "С", fire: "П", police: "М" }[t.srv] : null);
@@ -621,9 +812,9 @@ function canPlacePortEntity(x, y, kind, rotated) {
             r.y0 < o.y1 + 3 && r.y1 > o.y0 - 3) return false;
     }
     for (const b of buildings) {
+        const bt = buildingTypes[b.type] || buildingTypes.house;
         const o = buildingRect(b.x, b.y, b.type, b.rotated);
-        if (r.x0 < o.x1 + 2 && r.x1 > o.x0 - 2 &&
-            r.y0 < o.y1 + 2 && r.y1 > o.y0 - 2) return false;
+        if (shapesOverlap(r, "rect", 0, o, bt.shape || "rect", b.rotated, 2)) return false;
     }
     for (const l of lots) {
         if (r.x0 < l.x1 && r.x1 > l.x0 && r.y0 < l.y1 && r.y1 > l.y0) return false;
@@ -637,15 +828,15 @@ function canPlacePortEntity(x, y, kind, rotated) {
 
 function shipRect(x, y, kind, rotated) {
     const item = PORT_ITEMS[kind] || PORT_ITEMS.ship_cargo;
-    const w = rotated ? item.h : item.w;
-    const h = rotated ? item.w : item.h;
-    return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
+    const dims = getRotatedDims(item.w, item.h, rotated);
+    return { x0: x - dims.w / 2, y0: y - dims.h / 2, x1: x + dims.w / 2, y1: y + dims.h / 2 };
 }
 
 function drawPortEntity(x, y, kind, rotated, state) {
     const item = PORT_ITEMS[kind] || PORT_ITEMS.ship_cargo;
     const cx = x, cy = y;
-    const angle = rotated ? Math.PI / 2 : 0;
+    const d = normalizeRot(rotated);
+    const angle = (d * Math.PI) / 2;
 
     ctx.save();
     if (state) ctx.globalAlpha = state === "bad" ? 0.65 : 0.85;
@@ -673,7 +864,6 @@ function drawPortEntity(x, y, kind, rotated, state) {
     }
 
     const L = item.w, W = item.h;
-    // Лёгкий кильватерный след на воде
     ctx.strokeStyle = "rgba(235, 248, 255, 0.35)";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -683,7 +873,6 @@ function drawPortEntity(x, y, kind, rotated, state) {
     ctx.lineTo(-L * 0.72, W * 0.55);
     ctx.stroke();
 
-    // Корпус судна видом сверху (нос справа при angle=0)
     ctx.beginPath();
     ctx.moveTo(-L * 0.48, -W * 0.46);
     ctx.lineTo(L * 0.18, -W * 0.46);
@@ -699,7 +888,6 @@ function drawPortEntity(x, y, kind, rotated, state) {
     ctx.stroke();
 
     if (item.kind === "cargo" || item.kind === "cargo_lg" || item.kind === "bulk") {
-        // Палуба и контейнеры
         ctx.fillStyle = "#566370";
         ctx.fillRect(-L * 0.38, -W * 0.32, L * 0.48, W * 0.64);
         const cCols = ["#9e4747", "#4f7ba6", "#b58938", "#4d8568"];
@@ -710,13 +898,11 @@ function drawPortEntity(x, y, kind, rotated, state) {
             ctx.fillRect(cx0, W * 0.04, 9.5, W * 0.22);
             idx++;
         }
-        // Надстройка / мостик ближе к корме
         ctx.fillStyle = "#d4dae0";
         ctx.fillRect(-L * 0.44, -W * 0.28, 10, W * 0.56);
         ctx.fillStyle = "#24313d";
         ctx.fillRect(-L * 0.42, -W * 0.2, 4, W * 0.4);
     } else {
-        // Пассажирское судно: светлые палубы и акцентная полоса
         ctx.fillStyle = "#356699";
         ctx.fillRect(-L * 0.36, -W * 0.32, L * 0.68, W * 0.64);
         ctx.fillStyle = "#eef2f7";
@@ -728,6 +914,10 @@ function drawPortEntity(x, y, kind, rotated, state) {
     ctx.restore();
 }
 
+window.normalizeRot = normalizeRot;
+window.getRotatedDims = getRotatedDims;
+window.pointInShape = pointInShape;
+window.shapesOverlap = shapesOverlap;
 window.startPipe = startPipe;
 window.continuePipe = continuePipe;
 window.pointTouchesRect = pointTouchesRect;
@@ -755,4 +945,4 @@ window.drawBuilding = drawBuilding;
 window.canPlacePortEntity = canPlacePortEntity;
 window.shipRect = shipRect;
 window.drawPortEntity = drawPortEntity;
-export { startPipe, continuePipe, pointTouchesRect, segmentTouchesRect, pipeTouchesBuilding, pipesConnect, computeWaterNetwork, drawPipes, eraseAt, eraseAlong, shapePath, typeArea, oreZoneArea, makeOreZone, findMatchingOreZone, drawOreZone, updateOreZoneGhost, buildingRect, hitsRoad, isResourceLinkedBuildingType, rectIntersectsOreZone, canPlace, updateGhost, drawBuilding, canPlacePortEntity, shipRect, drawPortEntity };
+export { normalizeRot, getRotatedDims, pointInShape, shapesOverlap, startPipe, continuePipe, pointTouchesRect, segmentTouchesRect, pipeTouchesBuilding, pipesConnect, computeWaterNetwork, drawPipes, eraseAt, eraseAlong, shapePath, typeArea, oreZoneArea, makeOreZone, findMatchingOreZone, drawOreZone, updateOreZoneGhost, buildingRect, hitsRoad, isResourceLinkedBuildingType, rectIntersectsOreZone, canPlace, updateGhost, drawBuilding, canPlacePortEntity, shipRect, drawPortEntity };
