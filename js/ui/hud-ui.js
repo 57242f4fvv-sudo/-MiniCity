@@ -484,10 +484,37 @@ function isBuildToolActive() {
     return ["res", "com", "ind", "resources", "utility", "services"].includes(selectedTool) || (selectedTool === "rail" && railMode !== "track");
 }
 
+function getRotIndex() {
+    if (typeof normalizeRot === "function") return normalizeRot(buildingRotated);
+    if (typeof buildingRotated === "number" && Number.isFinite(buildingRotated)) {
+        return ((Math.round(buildingRotated) % 4) + 4) % 4;
+    }
+    return buildingRotated ? 1 : 0;
+}
+
+function applyRotationState() {
+    const rotIdx = getRotIndex();
+    const hasRot = rotIdx !== 0;
+    const deg = rotIdx * 90;
+    const setRotBtnVisual = btn => {
+        if (!btn) return;
+        btn.classList.toggle("active", hasRot);
+        btn.dataset.rot = String(rotIdx);
+        btn.title = "Повернуть (" + deg + "°)";
+    };
+    setRotBtnVisual(rotateBtn);
+    if (typeof rotate2 !== "undefined") setRotBtnVisual(rotate2);
+    if (typeof rotate3 !== "undefined") setRotBtnVisual(rotate3);
+    if (typeof rotate4 !== "undefined") setRotBtnVisual(rotate4);
+    if (typeof rotate5 !== "undefined") setRotBtnVisual(rotate5);
+    if (quickRotateBtn) {
+        quickRotateBtn.classList.toggle("hidden", !isBuildToolActive());
+        setRotBtnVisual(quickRotateBtn);
+    }
+}
+
 function syncQuickRotate() {
-    if (!quickRotateBtn) return;
-    quickRotateBtn.classList.toggle("hidden", !isBuildToolActive());
-    quickRotateBtn.classList.toggle("active", buildingRotated);
+    applyRotationState();
 }
 
 if (quickRotateBtn) {
@@ -499,12 +526,8 @@ if (quickRotateBtn) {
 }
 
 function toggleBuildingRotation() {
-    buildingRotated = !buildingRotated;
-    rotateBtn.classList.toggle("active", buildingRotated);
-    if (typeof rotate2 !== "undefined" && rotate2) rotate2.classList.toggle("active", buildingRotated);
-    if (typeof rotate3 !== "undefined" && rotate3) rotate3.classList.toggle("active", buildingRotated);
-    if (typeof rotate4 !== "undefined" && rotate4) rotate4.classList.toggle("active", buildingRotated);
-    syncQuickRotate();
+    buildingRotated = (getRotIndex() + 1) % 4;
+    applyRotationState();
     if (ghost) {
         updateGhost({ x: ghost.x, y: ghost.y });
         render();
@@ -883,7 +906,7 @@ function fillResBar() {
         resbar.appendChild(b);
     });
 
-    rotate5.classList.toggle("active", buildingRotated);
+    applyRotationState();
     resbar.appendChild(rotate5);
 }
 
