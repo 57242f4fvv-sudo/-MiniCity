@@ -39,28 +39,33 @@ const buildingTypes = {
     res_l_long2:  { name: "Протяжённый Г-корпус",    w:  78, h: 28, color: "#9ea5b2", roof: "#5e6572", shape: "L", detail: "windows", popCap: 160, cost:  960 },
     panel_long:   { name: "Дом-панель",              w:  84, h: 18, color: "#9ea6b3", roof: "#5f6673", shape: "rect", detail: "windows", popCap: 190, cost:  900 },
     courtyard:    { name: "Дом с двором",            w:  46, h: 42, color: "#a8afb9", roof: "#686f7c", shape: "U", detail: "roofline", popCap: 130, cost:  890 },
+    res_diag_p4:  { name: "Диагональный дом-лента",  w: 112, h: 22, color: "#9ca3b0", roof: "#5b626e", shape: "diag_panel", detail: "windows", popCap: 150, cost:  830 },
     res_l_long3:  { name: "Вытянутый Г-дом",         w:  72, h: 24, color: "#a2a9b6", roof: "#616874", shape: "L", detail: "windows", popCap: 138, cost:  780 },
     res_l_long1:  { name: "Длиннокрылый Г-дом",      w:  66, h: 26, color: "#a4abb8", roof: "#646b77", shape: "L", detail: "windows", popCap: 125, cost:  780 },
     block:        { name: "Панельный дом",           w:  64, h: 18, color: "#a4abb8", roof: "#656c78", shape: "rect", detail: "windows", popCap: 145, cost:  710 },
-    res_diag_p4:  { name: "Диагональный дом-лента",  w:  82, h: 24, color: "#9ca3b0", roof: "#5b626e", shape: "diamond", detail: "windows", popCap: 148, cost:  670 },
+    res_diag_p3:  { name: "Диагональная секция ЖК",  w:  94, h: 20, color: "#a2a9b6", roof: "#626975", shape: "diag_panel", detail: "windows", popCap: 115, cost:  660 },
     tower_res:    { name: "Жилая высотка",           w:  32, h: 32, color: "#9fa6b2", roof: "#5b626e", shape: "rect", detail: "windows", popCap: 210, cost:  640 },
-    res_diag_p3:  { name: "Диагональная секция ЖК",  w:  68, h: 22, color: "#a2a9b6", roof: "#626975", shape: "diamond", detail: "windows", popCap: 112, cost:  540 },
     res_l_m:      { name: "Г-образный особняк",      w:  38, h: 28, color: "#aeb5c1", roof: "#6e7582", shape: "L", detail: "roofline", popCap:  72, cost:  530 },
     lshape:       { name: "Угловой дом",             w:  48, h: 22, color: "#aab1bd", roof: "#6c7380", shape: "L", detail: "roofline", popCap:  90, cost:  520 },
+    res_diag_p2:  { name: "Диагональный дом-блок",   w:  78, h: 18, color: "#aab1bd", roof: "#6a717e", shape: "diag_panel", detail: "windows", popCap:  84, cost:  520 },
     round_b:      { name: "Круглый дом-башня",       w:  30, h: 30, color: "#b2b8c4", roof: "#707784", shape: "circle", detail: "dome", popCap:  78, cost:  480 },
     villa:        { name: "Таунхаус",                w:  44, h: 16, color: "#b0b6c2", roof: "#717885", shape: "rect", detail: "terraced", popCap:  52, cost:  480 },
-    res_diag_p2:  { name: "Диагональный дом-блок",   w:  56, h: 20, color: "#aab1bd", roof: "#6a717e", shape: "diamond", detail: "windows", popCap:  82, cost:  430 },
+    res_diag_p5:  { name: "Диагональный жилой блок", w:  70, h: 16, color: "#aeb4c0", roof: "#6d7481", shape: "diag_panel", detail: "windows", popCap:  70, cost:  440 },
+    res_diag_p1:  { name: "Диагональная панель-дом", w:  62, h: 16, color: "#b2b8c4", roof: "#707784", shape: "diag_panel", detail: "windows", popCap:  58, cost:  400 },
     res_l_xs3:    { name: "Угловой коттедж",         w:  30, h: 24, color: "#b4bac4", roof: "#767d89", shape: "L", detail: "roofline", popCap:  44, cost:  390 },
     round:        { name: "Башня-дом",               w:  26, h: 26, color: "#b8bec8", roof: "#777e8a", shape: "circle", detail: "dome", popCap:  60, cost:  390 },
     res_u_s:      { name: "Малый дворик",            w:  28, h: 24, color: "#b5bbc6", roof: "#767d8a", shape: "U", detail: "roofline", popCap:  46, cost:  380 },
     res_cross_s:  { name: "Крест-коттедж",           w:  26, h: 26, color: "#b6bcc6", roof: "#787f8c", shape: "cross", detail: "gable", popCap:  42, cost:  370 },
-    res_diag_p5:  { name: "Диагональный жилой блок", w:  50, h: 18, color: "#aeb4c0", roof: "#6d7481", shape: "diamond", detail: "windows", popCap:  68, cost:  370 },
     res_l_xs2:    { name: "Компактный Г-дом",        w:  28, h: 22, color: "#b7bdc7", roof: "#79808c", shape: "L", detail: "roofline", popCap:  34, cost:  350 },
     duplex:       { name: "Дуплекс",                 w:  28, h: 16, color: "#b4bac4", roof: "#757c88", shape: "rect", detail: "terraced", popCap:  36, cost:  350 },
-    res_diag_p1:  { name: "Диагональная панель-дом", w:  44, h: 18, color: "#b2b8c4", roof: "#707784", shape: "diamond", detail: "windows", popCap:  56, cost:  340 },
     house:        { name: "Жилой дом",               w:  24, h: 18, color: "#b6bcc6", roof: "#79808c", shape: "rect", detail: "roofline", popCap:  28, cost:  340 },
     res_l_xs1:    { name: "Малый Г-домик",           w:  24, h: 20, color: "#bcc2cc", roof: "#7f8692", shape: "L", detail: "gable", popCap:  24, cost:  300 },
     hut:          { name: "Коттедж",                 w:  18, h: 16, color: "#bcc2cc", roof: "#818894", shape: "rect", detail: "gable", popCap:  16, cost:  260 },
+    shed_dacha_5: { name: "Компактная дача",         w:  15, h: 14, color: "#bbc1cb", roof: "#808793", shape: "rect", detail: "gable", popCap:  12, cost:  220 },
+    shed_dacha_4: { name: "Дачный домик с террасой", w:  16, h: 13, color: "#b9bfc9", roof: "#7e8591", shape: "rect", detail: "roofline", popCap:  12, cost:  220 },
+    shed_dacha_3: { name: "Узкий дачный домик",      w:  17, h: 12, color: "#bcc2cc", roof: "#828994", shape: "rect", detail: "gable", popCap:  11, cost:  220 },
+    shed_dacha_2: { name: "Летняя дача",             w:  15, h: 13, color: "#c0c5cf", roof: "#878e99", shape: "rect", detail: "gable", popCap:  10, cost:  210 },
+    shed_dacha_1: { name: "Садовый домик",           w:  16, h: 12, color: "#bec4ce", roof: "#858c97", shape: "rect", detail: "gable", popCap:  10, cost:  210 },
     res_tri_s:    { name: "Треугольный домик",       w:  20, h: 18, color: "#c0c5ce", roof: "#858c96", shape: "triangle", detail: "gable", popCap:  14, cost:  210 },
     shed:         { name: "Дачный домик",            w:  14, h: 12, color: "#c2c7d0", roof: "#8a919c", shape: "rect", detail: "gable", popCap:   8, cost:  200 },
 
@@ -161,28 +166,33 @@ Object.entries({
     res_l_long2: "res",
     panel_long: "res",
     courtyard: "res",
+    res_diag_p4: "res",
     res_l_long3: "res",
     res_l_long1: "res",
     block: "res",
-    res_diag_p4: "res",
-    tower_res: "res",
     res_diag_p3: "res",
+    tower_res: "res",
     res_l_m: "res",
     lshape: "res",
+    res_diag_p2: "res",
     round_b: "res",
     villa: "res",
-    res_diag_p2: "res",
+    res_diag_p5: "res",
+    res_diag_p1: "res",
     res_l_xs3: "res",
     round: "res",
     res_u_s: "res",
     res_cross_s: "res",
-    res_diag_p5: "res",
     res_l_xs2: "res",
     duplex: "res",
-    res_diag_p1: "res",
     house: "res",
     res_l_xs1: "res",
     hut: "res",
+    shed_dacha_5: "res",
+    shed_dacha_4: "res",
+    shed_dacha_3: "res",
+    shed_dacha_2: "res",
+    shed_dacha_1: "res",
     res_tri_s: "res",
     shed: "res",
     com_cross_xl: "com",
@@ -268,6 +278,7 @@ const SHAPE_FILL = {
     U: 0.78,
     cross: 0.74,
     diamond: 0.55,
+    diag_panel: 0.56,
     triangle: 0.5
 };
 
@@ -331,6 +342,15 @@ function shapePath(r, shape, rotated) {
         } else {
             targetCtx.rect(r.x0, r.y0, w, h);
         }
+    } else if (shape === "diag_panel") {
+        // Вытянутый ромб/панель по диагонали (узкая полоса, длинная ось)
+        const rx = w * 0.56;
+        const ry = Math.min(h * 0.34, w * 0.16);
+        targetCtx.moveTo(cx, cy - ry);
+        targetCtx.lineTo(cx + rx, cy);
+        targetCtx.lineTo(cx, cy + ry);
+        targetCtx.lineTo(cx - rx, cy);
+        targetCtx.closePath();
     } else if (shape === "diamond") {
         targetCtx.moveTo(cx, r.y0);
         targetCtx.lineTo(r.x1, cy);
