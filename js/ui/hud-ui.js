@@ -160,8 +160,9 @@ function renderCalendarModal() {
     const mInfo = GAME_MONTHS[calViewMonthIdx] || GAME_MONTHS[0];
     titleEl.textContent = mInfo.name + " · Год " + calViewYear + " (" + mInfo.season + ")";
 
-    const s = cityStats();
-    const net = (s.tax - s.upkeep) + (lastResourceEconomics.netResDelta || 0);
+    const u = typeof window.getUnifiedDailyBalance === "function" ? window.getUnifiedDailyBalance() : null;
+    const s = u ? u.s : cityStats();
+    const net = u ? u.net : ((s.tax - s.upkeep) + (lastResourceEconomics.netResDelta || 0));
     sumEl.innerHTML = `
         <div><b>Сегодня:</b> ${cur.weekday}, ${cur.dayOfMonth} ${cur.monthName} · Год ${cur.year} (${cur.season})</div>
         <div><b>Прошло дней:</b> ${cur.totalDays} дн. · <b>Баланс/д:</b> <span style="color:${net >= 0 ? "#7ac789" : "#e07a7a"}">${net >= 0 ? "+" : ""}$${net}</span></div>
@@ -194,10 +195,14 @@ function renderCalendarModal() {
 }
 
 function updateSimBar() {
-    const s = cityStats();
-    const baseNet = s.tax - s.upkeep;
-    const resNet = lastResourceEconomics.netResDelta || 0;
-    const net = baseNet + resNet;
+    const u = typeof window.getUnifiedDailyBalance === "function"
+        ? window.getUnifiedDailyBalance()
+        : null;
+    const s = u ? u.s : cityStats();
+    const net = u
+        ? u.net
+        : ((s.tax - s.upkeep) + (lastResourceEconomics.netResDelta || 0));
+
     const mEl = document.getElementById("hudMoney");
     const iEl = document.getElementById("hudIncome");
     const wEl = document.getElementById("hudWorldTrade");
@@ -338,8 +343,8 @@ document.getElementById("calJumpTodayBtn").onclick = () => {
 
 document.getElementById("calAdvanceDayBtn").onclick = () => {
     day += 1;
-    const s = cityStats();
-    const baseCityDelta = s.tax - s.upkeep;
+    const u = typeof window.getUnifiedDailyBalance === "function" ? window.getUnifiedDailyBalance() : null;
+    const baseCityDelta = u ? (u.income - u.expense) : (cityStats().tax - cityStats().upkeep);
     budget += baseCityDelta;
     const resDelta = stepResourceEconomyDay();
     lastIncomeDelta = baseCityDelta + resDelta;
