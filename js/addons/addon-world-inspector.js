@@ -1,6 +1,6 @@
 // ======================================
 // ES-модуль дополнений 3: улучшенная отрисовка воды и рельефа, синхронизация сейвов,
-// логистика, подсказки строительства, легенда теплокарт и инспектор объектов.
+// подсказки строительства, легенда теплокарт и инспектор объектов (без дублирования cityStats).
 // ======================================
 
 (function(){
@@ -53,8 +53,8 @@ getSaveData = function() {
     const d = _prevGetSave();
     d.totalMarketSales = Number(totalMarketSales) || 0;
     d.lastResourceEconomics = { ...lastResourceEconomics };
-    d.taxRate = +(LS.g('mc_tax') || 10);
     d.loanAmount = +(LS.g('mc_loan') || 0);
+    d.budgetRates = Object.assign({}, window.__mcBudgetRates || {});
     d.selectedWorldBiome = selectedWorldBiome;
     d.worldSeed = worldSeed;
     return d;
@@ -70,13 +70,15 @@ applySaveData = function(data) {
     } else {
         lastResourceEconomics = { extractOpex: 0, refineOpex: 0, netResDelta: 0, activeExtractUnits: 0, activeRefineUnits: 0, idleRefineUnits: 0, bottleneckInfo: '' };
     }
-    if (typeof data.taxRate === 'number') LS.s('mc_tax', String(data.taxRate));
+    if (data.budgetRates && typeof data.budgetRates === 'object' && window.__mcBudgetRates) {
+        Object.assign(window.__mcBudgetRates, data.budgetRates);
+        LS.s('mc_budget_rates', JSON.stringify(window.__mcBudgetRates));
+    }
     if (typeof data.loanAmount === 'number') {
         LS.s('mc_loan', String(data.loanAmount));
         window.__syncedLoan = data.loanAmount;
     }
-    stats = null;
-    statsSig = -1;
+    if (typeof invalidateCityStats === 'function') invalidateCityStats();
     updateSimBar();
     render();
     return true;
@@ -105,99 +107,14 @@ if (clearBtn) {
         Object.keys(cityStock).forEach(k => { cityStock[k] = 0; });
         lastResourceEconomics = { extractOpex: 0, refineOpex: 0, netResDelta: 0, activeExtractUnits: 0, activeRefineUnits: 0, idleRefineUnits: 0, bottleneckInfo: '' };
         roadSig = '';
-        stats = null;
-        statsSig = -1;
+        if (typeof invalidateCityStats === 'function') invalidateCityStats();
         updateSimBar();
         render();
         showToast('Город полностью сброшен');
     };
 }
 
-// 2. Локальная симуляция обеспеченности и уровня развития (T / TT / TTT в духе TheoTown)
-function evaluateBuildingSupply(b, bIdx, waterNet) {
-    const t = buildingTypes[b.type];
-    if (!t) return { power: true, water: true, trash: true, srvCount: 3, portBoost: false, tier: 1, score: 1 };
-    const cx = b.x, cy = b.y;
-    let hasPower = false, hasTrash = false;
-    const srvs = new Set();
-
-    for (const o of buildings) {
-        const ot = buildingTypes[o.type];
-        if (!ot) continue;
-        const d = Math.hypot(o.x - cx, o.y - cy);
-        if (ot.util === 'power' && d <= (ot.out ? Math.max(220, ot.out * 0.65) : 260)) hasPower = true;
-        if (ot.util === 'trash' && d <= (ot.out ? Math.max(220, ot.out * 0.65) : 260)) hasTrash = true;
-        if (ot.srv && d <= (ot.radius || 220)) srvs.add(ot.srv);
-    }
-
-    const hasWater = waterNet ? waterNet.suppliedBuildings.has(bIdx) : false;
-    const portBoost = ships.some(s => Math.hypot(s.x - cx, s.y - cy) <= 340);
-
-    // Уровень богатства/развития участка (как T / TT / TTT в TheoTown)
-    let tier = 1;
-    if (hasPower && hasWater && srvs.size >= 1) tier = 2;
-    if (hasPower && hasWater && hasTrash && (srvs.size >= 2 || portBoost)) tier = 3;
-
-    let score = 0.8 + (tier - 1) * 0.18;
-    if (portBoost && (b.cat === 'ind' || b.cat === 'com')) score += 0.15;
-
-    return {
-        power: hasPower,
-        water: hasWater,
-        trash: hasTrash,
-        srvCount: srvs.size,
-        portBoost,
-        tier,
-        score: Math.min(1.4, score)
-    };
-}
-
-const _prevCityStats = cityStats;
-cityStats = function() {
-    const s = _prevCityStats();
-    const db = typeof calcDetailedBudget === 'function' ? calcDetailedBudget() : { totalInc: s.tax, totalExp: s.upkeep };
-    const wNet = computeWaterNetwork();
-    let portTradeBonus = 0;
-    let suppliedCount = 0;
-    let activeConsumers = 0;
-    let tierBonusInc = 0;
-
-    for (let i = 0; i < buildings.length; i++) {
-        const b = buildings[i];
-        const t = buildingTypes[b.type];
-        if (!t || t.util || t.srv || t.isResourceFacility) continue;
-        activeConsumers++;
-        const sup = evaluateBuildingSupply(b, i, wNet);
-        if (sup.power && sup.water) suppliedCount++;
-        if (sup.tier > 1) {
-            tierBonusInc += (sup.tier - 1) * (b.cat === 'ind' ? 14 : (b.cat === 'com' ? 10 : 6));
-        }
-        if (sup.portBoost && (b.cat === 'ind' || b.cat === 'com')) {
-            portTradeBonus += b.cat === 'ind' ? 22 : 14;
-        }
-    }
-
-    // Портовые суда дают торговый бонус при наличии причалов
-    const cargoShips = ships.filter(sh => sh.kind !== 'pier').length;
-    const piers = ships.filter(sh => sh.kind === 'pier').length;
-    if (cargoShips > 0 && piers > 0) {
-        portTradeBonus += Math.min(cargoShips, piers) * 40;
-    }
-
-    const rates = window.__mcBudgetRates || { up_util: 100, up_srv: 100 };
-    const fundingEff = Math.max(0.65, Math.min(1.15, ((rates.up_util || 100) + (rates.up_srv || 100)) / 200));
-    const supplyRatio = activeConsumers > 0 ? (0.85 + 0.15 * (suppliedCount / activeConsumers)) * fundingEff : 1;
-
-    return Object.assign({}, s, {
-        tax: Math.round((db.totalInc + tierBonusInc) * supplyRatio + portTradeBonus),
-        upkeep: db.totalExp,
-        portTradeBonus,
-        suppliedCount,
-        activeConsumers
-    });
-};
-
-// 3. Подсказка при строительстве (стоимость и причина запрета) + радиус ластика
+// 2. Подсказка при строительстве (стоимость и причина запрета) + радиус ластика
 function getPlacementBlockReason(world) {
     if (['res', 'com', 'ind', 'resources', 'utility', 'services'].includes(selectedTool) || (selectedTool === 'rail' && railMode !== 'track')) {
         if (selectedTool === 'resources' && resActionMode === 'zone') {
@@ -279,7 +196,7 @@ render = function() {
     }
 };
 
-// 4. Легенда для тепловых карт
+// 3. Легенда для тепловых карт
 function updateHeatLegend() {
     const leg = $('heatLegend');
     if (!leg) return;
@@ -307,32 +224,41 @@ function updateHeatLegend() {
 }
 setInterval(updateHeatLegend, 300);
 
-// 5. Инспектор объектов при клике/тапе в режиме «Обзор» (move)
+// 4. Инспектор объектов при клике/тапе в режиме «Обзор» (move)
 function openObjectInspector(worldPt) {
-    // 1) Проверяем здания
     for (let i = buildings.length - 1; i >= 0; i--) {
         const b = buildings[i];
         const r = buildingRect(b.x, b.y, b.type, b.rotated);
         if (worldPt.x >= r.x0 - 2 && worldPt.x <= r.x1 + 2 && worldPt.y >= r.y0 - 2 && worldPt.y <= r.y1 + 2) {
             const t = buildingTypes[b.type] || { name: b.type };
             const wNet = computeWaterNetwork();
-            const sup = evaluateBuildingSupply(b, i, wNet);
+            const transit = (typeof window.__mcGetTransitMetrics === 'function')
+                ? window.__mcGetTransitMetrics()
+                : { railStations: [], metroStations: [] };
+            const sup = window.evaluateBuildingSupply(b, i, wNet, transit.railStations, transit.metroStations);
             const refund = Math.round((t.cost || 100) * 0.5);
             const tierLabel = ['T (базовый)', 'TT (развитый)', 'TTT (престижный)'][sup.tier - 1] || 'T';
 
             let details = `<div class="mc-row"><div>Категория<small>${t.isResourceFacility ? 'Добыча / Переработка' : (t.util ? 'Коммунальная сеть' : (t.srv ? 'Городская служба' : (b.cat === 'res' ? 'Жилая зона' : (b.cat === 'com' ? 'Коммерция' : 'Промышленность'))))}</small></div><b>$${t.cost || 0}</b></div>`;
-            if (!t.isResourceFacility && !t.util && !t.srv) {
+            if (!t.isResourceFacility && !t.util && !t.srv && !t.railStation) {
                 details += `<div class="mc-row"><div>Уровень участка</div><b>${tierLabel}</b></div>`;
             }
-            if (t.popCap) details += `<div class="mc-row"><div>Вместимость жилья</div><b>${t.popCap} жит.</b></div>`;
+            if (t.popCap) {
+                const effPop = (b.cat === 'res' && sup.tier > 1) ? Math.round(t.popCap * (1 + 0.15 * (sup.tier - 1))) : t.popCap;
+                details += `<div class="mc-row"><div>Вместимость жилья</div><b>${effPop} жит.${effPop > t.popCap ? ' (база ' + t.popCap + ')' : ''}</b></div>`;
+            }
             if (t.jobsCap) details += `<div class="mc-row"><div>Рабочие места</div><b>${t.jobsCap} мест</b></div>`;
             if (t.out) details += `<div class="mc-row"><div>Мощность сети</div><b>+${t.out} ед.</b></div>`;
+            if (t.eco && t.eco.income) {
+                const baseInc = Math.round(t.eco.income * (sup.tier > 1 ? (1 + 0.20 * (sup.tier - 1)) : 1));
+                details += `<div class="mc-row"><div>Базовый налог</div><b style="color:#7ac789">+$${baseInc}/д</b></div>`;
+            }
             if (t.radius) details += `<div class="mc-row"><div>Радиус действия</div><b>${t.radius} px</b></div>`;
             if (t.isResourceFacility) {
                 const oreInfo = ORE_TYPES[t.oreType];
                 details += `<div class="mc-row"><div>Ресурс · Норма/день</div><b>${oreInfo ? oreInfo.name : t.oreType} (${t.minPerDay}..${t.maxPerDay}/д)</b></div>`;
             }
-            details += `<div class="mc-row"><div>Снабжение и сервисы<small>Свет: ${sup.power ? '✅' : '❌'} · Вода (труба): ${sup.water ? '✅' : '❌'} · Мусор: ${sup.trash ? '✅' : '❌'} · Службы: ${sup.srvCount}/3${sup.portBoost ? ' · ⚓ Порт рядом' : ''}</small></div></div>`;
+            details += `<div class="mc-row"><div>Снабжение и сервисы<small>Свет: ${sup.power ? '✅' : '❌'} · Вода: ${sup.water ? '✅' : '❌'} · Мусор: ${sup.trash ? '✅' : '❌'} · Службы: ${sup.srvCount}/3${sup.transitBoost ? ' · 🚇 Транспорт' : ''}${sup.portBoost ? ' · ⚓ Порт' : ''}</small></div></div>`;
             details += `<div class="mc-row"><div>Содержание</div><b style="color:#e07a7a">-$${t.upkeep || 1}/д</b></div>`;
 
             $('mcTitle').textContent = '🏢 ' + t.name;
@@ -344,8 +270,7 @@ function openObjectInspector(worldPt) {
             rotBtn.style.flex = '1';
             rotBtn.onclick = () => {
                 b.rotated = !b.rotated;
-                stats = null;
-                statsSig = -1;
+                if (typeof invalidateCityStats === 'function') invalidateCityStats();
                 render();
                 openObjectInspector({ x: b.x, y: b.y });
             };
@@ -358,8 +283,7 @@ function openObjectInspector(worldPt) {
             delBtn.onclick = () => {
                 buildings.splice(i, 1);
                 budget += refund;
-                stats = null;
-                statsSig = -1;
+                if (typeof invalidateCityStats === 'function') invalidateCityStats();
                 updateSimBar();
                 $('mcModal').classList.add('hidden');
                 render();
@@ -389,8 +313,7 @@ function openObjectInspector(worldPt) {
             delBtn.onclick = () => {
                 ships.splice(i, 1);
                 budget += refund;
-                stats = null;
-                statsSig = -1;
+                if (typeof invalidateCityStats === 'function') invalidateCityStats();
                 updateSimBar();
                 $('mcModal').classList.add('hidden');
                 render();
@@ -449,7 +372,7 @@ canvas.addEventListener('pointerup', e => {
     tapStart = null;
 });
 
-// 6. Масштабирование колесом мыши к курсору (если не размещается здание)
+// 5. Масштабирование колесом мыши к курсору (если не размещается здание)
 canvas.addEventListener('wheel', e => {
     if (placing && ghost) return;
     e.preventDefault();
