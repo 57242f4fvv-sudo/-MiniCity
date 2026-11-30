@@ -704,6 +704,37 @@ function rectIntersectsOreZone(r) {
     return false;
 }
 
+
+function nearRoad(r, maxDist) {
+    const distLimit = typeof maxDist === "number" ? maxDist : (typeof CELL === "number" ? CELL : 16);
+    if (!Array.isArray(roads) || roads.length === 0) return false;
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+
+    for (const road of roads) {
+        const halfRoad = (roadSettings[road.type] ? roadSettings[road.type].width : 14) / 2;
+        const pts = road.points || [];
+        for (let i = 0; i < pts.length; i++) {
+            const a = pts[i];
+            const b = pts[i + 1] || a;
+            // Быстрый отсев по bbox с запасом
+            const pad = distLimit + halfRoad + Math.max(r.x1 - r.x0, r.y1 - r.y0);
+            if (Math.max(a.x, b.x) < r.x0 - pad || Math.min(a.x, b.x) > r.x1 + pad ||
+                Math.max(a.y, b.y) < r.y0 - pad || Math.min(a.y, b.y) > r.y1 + pad) continue;
+
+            const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+            for (let s = 0; s <= steps; s++) {
+                const px = a.x + (b.x - a.x) * s / steps;
+                const py = a.y + (b.y - a.y) * s / steps;
+                const dx = px < r.x0 ? r.x0 - px : (px > r.x1 ? px - r.x1 : 0);
+                const dy = py < r.y0 ? r.y0 - py : (py > r.y1 ? py - r.y1 : 0);
+                const edgeDist = Math.hypot(dx, dy) - halfRoad;
+                if (edgeDist <= distLimit) return true;
+            }
+        }
+    }
+    return false;
+}
+
 function canPlace(r, isLot, ignoreRoads, placingMode) {
     if (r.x0 < 0 || r.y0 < 0 ||
         r.x1 > mapWidth * CELL || r.y1 > mapHeight * CELL) return false;
@@ -734,7 +765,9 @@ function canPlace(r, isLot, ignoreRoads, placingMode) {
         if (shapesOverlap(r, candShape, candRot, g, "rect", 0, 0)) return false;
     }
     if (hitsWater(r)) return false;
-    return ignoreRoads || !hitsRoad(r, isLot);
+    if (!ignoreRoads && hitsRoad(r, isLot)) return false;
+    if (!isLot && !ignoreRoads && !nearRoad(r, 48)) return false;
+    return true;
 }
 
 function updateGhost(world) {
@@ -939,10 +972,11 @@ window.buildingRect = buildingRect;
 window.hitsRoad = hitsRoad;
 window.isResourceLinkedBuildingType = isResourceLinkedBuildingType;
 window.rectIntersectsOreZone = rectIntersectsOreZone;
+window.nearRoad = nearRoad;
 window.canPlace = canPlace;
 window.updateGhost = updateGhost;
 window.drawBuilding = drawBuilding;
 window.canPlacePortEntity = canPlacePortEntity;
 window.shipRect = shipRect;
 window.drawPortEntity = drawPortEntity;
-export { normalizeRot, getRotatedDims, pointInShape, shapesOverlap, startPipe, continuePipe, pointTouchesRect, segmentTouchesRect, pipeTouchesBuilding, pipesConnect, computeWaterNetwork, drawPipes, eraseAt, eraseAlong, shapePath, typeArea, oreZoneArea, makeOreZone, findMatchingOreZone, drawOreZone, updateOreZoneGhost, buildingRect, hitsRoad, isResourceLinkedBuildingType, rectIntersectsOreZone, canPlace, updateGhost, drawBuilding, canPlacePortEntity, shipRect, drawPortEntity };
+export { normalizeRot, getRotatedDims, pointInShape, shapesOverlap, startPipe, continuePipe, pointTouchesRect, segmentTouchesRect, pipeTouchesBuilding, pipesConnect, computeWaterNetwork, drawPipes, eraseAt, eraseAlong, shapePath, typeArea, oreZoneArea, makeOreZone, findMatchingOreZone, drawOreZone, updateOreZoneGhost, buildingRect, hitsRoad, isResourceLinkedBuildingType, rectIntersectsOreZone, nearRoad, canPlace, updateGhost, drawBuilding, canPlacePortEntity, shipRect, drawPortEntity };
