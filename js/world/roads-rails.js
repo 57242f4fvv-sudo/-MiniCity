@@ -25,13 +25,18 @@ function cellsBetween(a, b) {
 // ======================================
 
 
+const BASE_ROAD_COLOR = "#535864";
+const BASE_ROAD_CURB = "#7c8392";
+const BIKE_ROAD_COLOR = "#3b6e7c";
+const BIKE_ROAD_CURB = "#689aa8";
+
 const EXTRA_ROAD_SETTINGS = {
     lane_1: {
         name: "Переулок",
         width: 11,
         cost: 8,
-        color: "#535864",
-        curb: "#7c8392",
+        color: BASE_ROAD_COLOR,
+        curb: BASE_ROAD_CURB,
         cw: false,
         marks: []
     },
@@ -39,8 +44,8 @@ const EXTRA_ROAD_SETTINGS = {
         name: "Двухполосная дорога",
         width: 16,
         cost: 12,
-        color: "#535864",
-        curb: "#7c8392",
+        color: BASE_ROAD_COLOR,
+        curb: BASE_ROAD_CURB,
         cw: true,
         marks: [
             { f: 0, c: "rgba(232, 238, 245, 0.78)", d: [6, 6], w: 1.4 }
@@ -50,8 +55,8 @@ const EXTRA_ROAD_SETTINGS = {
         name: "Трёхполосная дорога",
         width: 22,
         cost: 18,
-        color: "#535864",
-        curb: "#7c8392",
+        color: BASE_ROAD_COLOR,
+        curb: BASE_ROAD_CURB,
         cw: true,
         marks: [
             { f: -0.34, c: "rgba(232, 238, 245, 0.74)", d: [6, 6], w: 1.3 },
@@ -62,8 +67,8 @@ const EXTRA_ROAD_SETTINGS = {
         name: "Четырёхполосная дорога",
         width: 28,
         cost: 24,
-        color: "#535864",
-        curb: "#7c8392",
+        color: BASE_ROAD_COLOR,
+        curb: BASE_ROAD_CURB,
         cw: true,
         marks: [
             { f: -0.5, c: "rgba(232, 238, 245, 0.72)", d: [6, 6], w: 1.25 },
@@ -75,8 +80,8 @@ const EXTRA_ROAD_SETTINGS = {
         name: "Велодорожка",
         width: 5,
         cost: 6,
-        color: "#3b6e7c",
-        curb: "#689aa8",
+        color: BIKE_ROAD_COLOR,
+        curb: BIKE_ROAD_CURB,
         cw: false,
         marks: [
             { f: 0, c: "rgba(224, 242, 254, 0.78)", d: [5, 5], w: 1.1 }
@@ -86,8 +91,8 @@ const EXTRA_ROAD_SETTINGS = {
         name: "Полоса съезда / поворота",
         width: 5,
         cost: 7,
-        color: "#535864",
-        curb: "#7c8392",
+        color: BASE_ROAD_COLOR,
+        curb: BASE_ROAD_CURB,
         cw: false,
         marks: [
             { f: 0, c: "rgba(232, 238, 245, 0.75)", d: [5, 5], w: 1.1 }
@@ -122,8 +127,8 @@ function registerCustomRoads(customMap) {
             name: cfg.name || id,
             width,
             cost: cfg.cost || 12,
-            color: sanitizeNoYellowColor(cfg.color, BASE_COLOR),
-            curb: sanitizeNoYellowColor(cfg.curb, BASE_CURB),
+            color: sanitizeNoYellowColor(cfg.color, BASE_ROAD_COLOR),
+            curb: sanitizeNoYellowColor(cfg.curb, BASE_ROAD_CURB),
             cw: Boolean(cfg.cw || hasMarks),
             marks: sanitizeMarksNoYellow(cfg.marks)
         };
@@ -158,14 +163,13 @@ function ensureExtraRoadTypes() {
                 delete roadSettings[k];
                 return;
             }
-            roadSettings[k].color = sanitizeNoYellowColor(roadSettings[k].color, BASE_COLOR);
-            roadSettings[k].curb = sanitizeNoYellowColor(roadSettings[k].curb, BASE_CURB);
+            roadSettings[k].color = sanitizeNoYellowColor(roadSettings[k].color, BASE_ROAD_COLOR);
+            roadSettings[k].curb = sanitizeNoYellowColor(roadSettings[k].curb, BASE_ROAD_CURB);
             roadSettings[k].marks = sanitizeMarksNoYellow(roadSettings[k].marks);
         });
     }
 }
 
-// Прижимает велодорожку или полосу съезда/поворота с любой стороны (слева, справа, сверху, снизу) вдоль дороги.
 function snapSideLaneAlongsideRoad(point, laneType) {
     const cfg = EXTRA_ROAD_SETTINGS[laneType] || EXTRA_ROAD_SETTINGS.bike;
     const laneW = cfg.width || 5;
@@ -211,8 +215,6 @@ function snapSideLaneAlongsideRoad(point, laneType) {
     return best || point;
 }
 
-// Если пользователь начинает строить от конца существующей дороги того же типа,
-// создаём новый непрерывный шлейф разметки с независимой фазой, чтобы при достройке разметка не склеивалась.
 function startRoad(point, type) {
     ensureExtraRoadTypes();
     const resolvedType = (type && type !== "boulevard" && roadSettings && roadSettings[type])
@@ -452,14 +454,14 @@ function getRoadCfg(type) {
     const isBike = type === "bike";
     const isTurnLane = type === "turn_lane";
     const defaultW = isBike || isTurnLane ? 5 : 16;
-    const defaultCol = isBike ? BIKE_LANE_COLOR : BASE_COLOR;
-    const defaultCurb = isBike ? BIKE_LANE_CURB : BASE_CURB;
+    const defaultCol = isBike ? BIKE_ROAD_COLOR : BASE_ROAD_COLOR;
+    const defaultCurb = isBike ? BIKE_ROAD_CURB : BASE_ROAD_CURB;
     const marks = isAlley ? [] : sanitizeMarksNoYellow(cfg.marks);
     return {
         width: cfg.width || defaultW,
         cost: cfg.cost || 12,
-        color: isTurnLane ? BASE_COLOR : sanitizeNoYellowColor(cfg.color, defaultCol),
-        curb: isTurnLane ? BASE_CURB : sanitizeNoYellowColor(cfg.curb, defaultCurb),
+        color: isTurnLane ? BASE_ROAD_COLOR : sanitizeNoYellowColor(cfg.color, defaultCol),
+        curb: isTurnLane ? BASE_ROAD_CURB : sanitizeNoYellowColor(cfg.curb, defaultCurb),
         cw: Boolean(cfg.cw || marks.length > 0),
         marks
     };
@@ -490,7 +492,6 @@ function samplePointAtDist(pts, dists, targetDist) {
     return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
 }
 
-// Рисуем штрихи с фиксированным шагом от начала дороги так, чтобы при достройке в конец штрихи не слипались в сплошную линию.
 function drawDashedAlongPolyline(pts, dashLen, gapLen, color, lineW, phaseShift) {
     if (!pts || pts.length < 2) return;
     const dists = getCumulativeDistances(pts);
@@ -699,7 +700,6 @@ function drawRoadMarks(road) {
     ctx.restore();
 }
 
-// На перекрёстках рисуем чистое примыкание полотна и пешеходный переход там, где есть разметка.
 function drawNodes() {
     ctx.save();
     roadNodes.forEach(n => {
