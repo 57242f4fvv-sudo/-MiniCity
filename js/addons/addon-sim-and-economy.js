@@ -65,7 +65,18 @@ $('menu').addEventListener('click',e=>{if(e.target.closest('[data-size],.menu-sl
 const $=id=>document.getElementById(id),LS={g:k=>{try{return localStorage.getItem(k)}catch(e){return null}},s:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const C=Object.assign({weather:true,season:true,mini:true,sandbox:false,diff:1},JSON.parse(LS.g('mc_cfg2')||'{}'));const sv=()=>LS.s('mc_cfg2',JSON.stringify(C));
 let loan=+LS.g('mc_loan')||0;
-setInterval(()=>{if(typeof window.__syncedLoan==='number'){loan=window.__syncedLoan;window.__syncedLoan=null}},400);
+window.__mcLoan = loan;
+setInterval(()=>{
+    if(typeof window.__syncedLoan==='number'){
+        loan=window.__syncedLoan;
+        window.__syncedLoan=null;
+        window.__mcLoan=loan;
+        LS.s('mc_loan',String(loan));
+    } else if(typeof window.__mcLoan==='number' && window.__mcLoan!==loan){
+        loan=window.__mcLoan;
+        LS.s('mc_loan',String(loan));
+    }
+},300);
 const DN=['Лёгкая','Обычная','Жёсткая'],DF=[1.15,1,.85],DE=[.6,1,1.6];
 window.__mcDifficultyFactor = () => DF[C.diff] || 1;
 
@@ -239,14 +250,14 @@ function budget_() {
         ${expRow('up_park', 'Парки и ЖКХ', d.exp.park)}
         <div class="mc-row"><div>Добыча и НПЗ (дельта)<small>Без вмешательства в механику ресурсов</small></div><b id="bud_res" style="color:${u.resNet >= 0 ? '#7ac789' : '#e07a7a'}">${u.resNet >= 0 ? '+' : '−'}$${Math.abs(u.resNet)}</b></div>
         <div class="mc-row" style="margin-top:4px">
-            <div>Кредит ($${loan})<small>0.3% в день</small></div>
+            <div>Кредит ($${loan})<small>0.3% в день — списывается раз в сутки</small></div>
             <b id="bud_loan" style="color:#e07a7a">−$${u.loanInterest}</b>
         </div>
     `;
 
     modal('Бюджет города', html, [
-        ['Взять $10 000', () => { loan += 1e4; budget += 1e4; LS.s('mc_loan', loan); updateSimBar(); budget_(); }],
-        ['Вернуть $5 000', () => { const p = Math.min(5000, loan, budget); loan -= p; budget -= p; LS.s('mc_loan', loan); updateSimBar(); budget_(); }]
+        ['Взять $10 000', () => { loan += 1e4; window.__mcLoan = loan; budget += 1e4; LS.s('mc_loan', String(loan)); if (typeof invalidateCityStats === 'function') invalidateCityStats(); updateSimBar(); budget_(); }],
+        ['Вернуть $5 000', () => { const p = Math.min(5000, loan, budget); loan -= p; window.__mcLoan = loan; budget -= p; LS.s('mc_loan', String(loan)); if (typeof invalidateCityStats === 'function') invalidateCityStats(); updateSimBar(); budget_(); }]
     ]);
 
     $('mcBody').querySelectorAll('input[data-bkey]').forEach(inp => {
@@ -307,14 +318,44 @@ for(const b of buildings){mc.fillStyle=b.cat==='ind'?'#f87171':b.cat==='com'?'#6
 const W=canvas.clientWidth,H=canvas.clientHeight;mc.strokeStyle='#fff';mc.strokeRect(-cameraX/zoom*k,-cameraY/zoom*k,W/zoom*k,H/zoom*k)}
 mm.addEventListener('pointerdown',e=>{e.stopPropagation();const r=mm.getBoundingClientRect(),k=(mapWidth*CELL)/96;cameraX=canvas.clientWidth/2-((e.clientX-r.left)*k)*zoom;cameraY=canvas.clientHeight/2-((e.clientY-r.top)*k)*zoom;render()});
 /* ---- ежедневные события ---- */
-let last=day;const NAMES=['Свет','Вода','Мусор','Уют'];
-function newDay(){const s=cityStats();hist.push({p:s.pop,m:Math.round(budget)});if(hist.length>150)hist.shift();
-if(C.sandbox){budget=Math.max(budget,1e7);return}
-if(loan>0)budget-=Math.round(loan*.003);
-const highTax = BUDGET_RATES.tax_res > 11 || BUDGET_RATES.tax_com > 12 || BUDGET_RATES.tax_ind > 13;
-if(s.pop>30&&Math.random()<.04*DE[C.diff]*(highTax?1.6:1)){const E=[['🔥 Пожар','fire',1200],['🚨 Волна преступности','police',900],['🤒 Вспышка болезни','med',1000]],e=E[Math.floor(Math.random()*3)];
-if(s.srvHave[e[1]]>=Math.max(1,s.srvNeed[e[1]]))note('✅ '+e[0]+' быстро остановлена службами');else{const l=Math.round(e[2]*(.6+Math.random()));budget-=l;note(e[0]+'! Потери $'+l+'. Нужно больше служб')}}
-if(day%10===0){const i=[0,1,2,3].find(i=>s.have[i]<s.need[i]);if(i!==undefined)note('💡 Не хватает: '+NAMES[i].toLowerCase());else if(s.jobs<s.pop*.7)note('💡 Мало рабочих мест — строй коммерцию и промзону')}}
-setInterval(()=>{if(day!==last){last=day;newDay()}tint();drawHeat();drawMini()},500);
-setInterval(()=>{demand();drawFx()},60);
+const NAMES = ['Свет', 'Вода', 'Мусор', 'Уют'];
+function runAddonDailyEvents() {
+    const s = cityStats();
+    hist.push({ p: s.pop, m: Math.round(budget) });
+    if (hist.length > 150) hist.shift();
+    if (C.sandbox) {
+        budget = Math.max(budget, 1e7);
+        return;
+    }
+    const highTax = BUDGET_RATES.tax_res > 11 || BUDGET_RATES.tax_com > 12 || BUDGET_RATES.tax_ind > 13;
+    if (s.pop > 30 && Math.random() < .04 * DE[C.diff] * (highTax ? 1.6 : 1)) {
+        const E = [['🔥 Пожар', 'fire', 1200], ['🚨 Волна преступности', 'police', 900], ['🤒 Вспышка болезни', 'med', 1000]];
+        const e = E[Math.floor(Math.random() * 3)];
+        if (s.srvHave[e[1]] >= Math.max(1, s.srvNeed[e[1]])) {
+            note('✅ ' + e[0] + ' быстро остановлена службами');
+        } else {
+            const l = Math.round(e[2] * (.6 + Math.random()));
+            budget -= l;
+            lastIncomeDelta = (lastIncomeDelta || 0) - l;
+            note(e[0] + '! Потери $' + l + '. Нужно больше служб');
+        }
+    }
+    if (day % 10 === 0) {
+        const i = [0, 1, 2, 3].find(idx => s.have[idx] < s.need[idx]);
+        if (i !== undefined) note('💡 Не хватает: ' + NAMES[i].toLowerCase());
+        else if (s.jobs < s.pop * .7) note('💡 Мало рабочих мест — строй коммерцию и промзону');
+    }
+    updateSimBar();
+}
+window.__mcOnNewDay = runAddonDailyEvents;
+
+setInterval(() => {
+    tint();
+    drawHeat();
+    drawMini();
+}, 250);
+setInterval(() => {
+    demand();
+    drawFx();
+}, 60);
 })();
