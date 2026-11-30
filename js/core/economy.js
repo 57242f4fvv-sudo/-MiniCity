@@ -2,6 +2,8 @@
 // Экономика города: статистика, рынок ресурсов, календарь и дневной тик.
 // ======================================
 
+let __lastProcessedEconomyDay = typeof day !== "undefined" ? day : 1;
+
 function cityStats() {
     const sig = buildings.length + ":" + greens.length + ":" + roads.length + ":" + lots.length;
     if (stats && statsSig === sig) return stats;
@@ -249,18 +251,31 @@ function getSpecialDayNote(dayOfMonth, monthIdx, weekdayIdx) {
     return "";
 }
 
+function applyDailyEconomyTick() {
+    if (__lastProcessedEconomyDay === day) return;
+    __lastProcessedEconomyDay = day;
+
+    const u = typeof window.getUnifiedDailyBalance === "function"
+        ? window.getUnifiedDailyBalance()
+        : null;
+    const s = u ? u.s : cityStats();
+    const loanFee = u ? u.loanInterest : ((typeof window.__mcLoan === "number" && window.__mcLoan > 0) ? Math.round(window.__mcLoan * 0.003) : 0);
+    const baseCityDelta = u ? (u.income - u.expense) : ((s.tax - s.upkeep) - loanFee);
+
+    budget += baseCityDelta;
+    const resDelta = stepResourceEconomyDay();
+    lastIncomeDelta = baseCityDelta + resDelta;
+}
+
 setInterval(() => {
-    if (simSpeed === 0) return;
-    simAccum += 0.25 * simSpeed;
-    if (simAccum >= 5) {
-        simAccum -= 5;
-        day += 1;
-        const s = cityStats();
-        const baseCityDelta = s.tax - s.upkeep;
-        budget += baseCityDelta;
-        const resDelta = stepResourceEconomyDay();
-        lastIncomeDelta = baseCityDelta + resDelta;
+    if (simSpeed !== 0) {
+        simAccum += 0.25 * simSpeed;
+        if (simAccum >= 5) {
+            simAccum -= 5;
+            day += 1;
+        }
     }
+    applyDailyEconomyTick();
     updateSimBar();
 }, 250);
 
@@ -272,4 +287,5 @@ window.sellMarketResource = sellMarketResource;
 window.getCalendarDate = getCalendarDate;
 window.getMonthStartWeekdayIdx = getMonthStartWeekdayIdx;
 window.getSpecialDayNote = getSpecialDayNote;
-export { cityStats, stepResourceEconomyDay, totalRawStock, totalIngotStock, sellMarketResource, getCalendarDate, getMonthStartWeekdayIdx, getSpecialDayNote };
+window.applyDailyEconomyTick = applyDailyEconomyTick;
+export { cityStats, stepResourceEconomyDay, totalRawStock, totalIngotStock, sellMarketResource, getCalendarDate, getMonthStartWeekdayIdx, getSpecialDayNote, applyDailyEconomyTick };
