@@ -911,13 +911,19 @@ function generateWorld(biome) {
     window.worldTrees = buildWorldTrees(W, H, b, worldSeed, worldRoughness);
 }
 
+function distRectToPoint(r, px, py) {
+    const dx = Math.max(r.x0 - px, 0, px - r.x1);
+    const dy = Math.max(r.y0 - py, 0, py - r.y1);
+    return Math.hypot(dx, dy);
+}
+
 window.drawFilterOverlay = drawFilterOverlay;
-window.strokeTerr = strokeTerr;
-window.drawBeachDetails = drawBeachDetails;
 window.drawTerrain = drawTerrain;
 window.ensureTerrainGrid = ensureTerrainGrid;
 window.rasterizeStrokesToGrid = rasterizeStrokesToGrid;
 window.paintTerrainBrush = paintTerrainBrush;
+window.plantWorldTreesAt = plantWorldTreesAt;
+window.removeWorldTreesAt = removeWorldTreesAt;
 window.distRectToPoint = distRectToPoint;
 window.hitsWater = hitsWater;
 window.fillLandAt = fillLandAt;
@@ -932,7 +938,7 @@ window.makeTerrStroke = makeTerrStroke;
 window.buildWorldTerrain = buildWorldTerrain;
 window.renderWorldPreview = renderWorldPreview;
 window.generateWorld = generateWorld;
-export { drawFilterOverlay, ensureTerrainGrid, rasterizeStrokesToGrid, paintTerrainBrush, strokeTerr, drawBeachDetails, drawTerrain, distRectToPoint, hitsWater, fillLandAt, terrainBlockedAt, eraseTerrain, makeGreen, drawGreen, render, seededRng, hashSeedStr, makeTerrStroke, buildWorldTerrain, renderWorldPreview, generateWorld };
+export { drawFilterOverlay, ensureTerrainGrid, rasterizeStrokesToGrid, paintTerrainBrush, plantWorldTreesAt, removeWorldTreesAt, drawTerrain, distRectToPoint, hitsWater, fillLandAt, terrainBlockedAt, eraseTerrain, makeGreen, drawGreen, render, seededRng, hashSeedStr, makeTerrStroke, buildWorldTerrain, renderWorldPreview, generateWorld };
 
 
 window.plantWorldTreesAt = plantWorldTreesAt;
