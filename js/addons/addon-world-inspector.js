@@ -233,10 +233,15 @@ function openObjectInspector(worldPt) {
         if (worldPt.x >= r.x0 - 2 && worldPt.x <= r.x1 + 2 && worldPt.y >= r.y0 - 2 && worldPt.y <= r.y1 + 2) {
             const t = buildingTypes[b.type] || { name: b.type };
             const wNet = computeWaterNetwork();
+            const pNet = (typeof computePowerNetwork === 'function') ? computePowerNetwork() : null;
+            const waNet = (typeof computeWasteNetwork === 'function') ? computeWasteNetwork() : null;
             const transit = (typeof window.__mcGetTransitMetrics === 'function')
                 ? window.__mcGetTransitMetrics()
                 : { railStations: [], metroStations: [] };
             const sup = window.evaluateBuildingSupply(b, i, wNet, transit.railStations, transit.metroStations);
+            const hasDirectWater = Boolean(wNet && wNet.suppliedBuildings && wNet.suppliedBuildings.has(i));
+            const hasDirectPower = Boolean(pNet && pNet.suppliedBuildings && pNet.suppliedBuildings.has(i));
+            const hasDirectWaste = Boolean(waNet && waNet.suppliedBuildings && waNet.suppliedBuildings.has(i));
             const refund = Math.round((t.cost || 100) * 0.5);
             const tierLabel = ['T (базовый)', 'TT (развитый)', 'TTT (престижный)'][sup.tier - 1] || 'T';
 
@@ -259,7 +264,7 @@ function openObjectInspector(worldPt) {
                 const oreInfo = ORE_TYPES[t.oreType];
                 details += `<div class="mc-row"><div>Ресурс · Норма/день</div><b>${oreInfo ? oreInfo.name : t.oreType} (${t.minPerDay}..${t.maxPerDay}/д)</b></div>`;
             }
-            details += `<div class="mc-row"><div>Снабжение и сервисы<small>Свет: ${sup.power ? '✅' : '❌'} · Вода: ${sup.water ? '✅' : '❌'} · Мусор: ${sup.trash ? '✅' : '❌'} · Службы: ${sup.srvCount}/3${sup.transitBoost ? ' · 🚇 Транспорт' : ''}${sup.portBoost ? ' · ⚓ Порт' : ''}</small></div></div>`;
+            details += `<div class="mc-row"><div>Снабжение и сервисы<small>Свет: ${hasDirectPower ? '✅' : '❌'} · Вода: ${hasDirectWater ? '✅' : '❌'} · Мусор: ${hasDirectWaste ? '✅' : '❌'} · Службы: ${sup.srvCount}/3${sup.transitBoost ? ' · 🚇 Транспорт' : ''}${sup.portBoost ? ' · ⚓ Порт' : ''}</small></div></div>`;
             details += `<div class="mc-row"><div>Содержание</div><b style="color:#e07a7a">-$${t.upkeep || 1}/д</b></div>`;
 
             $('mcTitle').textContent = '🏢 ' + t.name;
