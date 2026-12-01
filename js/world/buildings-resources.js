@@ -27,21 +27,23 @@ function isWasteOverlayActive() {
 }
 
 function startLineSegment(listKey, currentKey, pt) {
+    const st = (typeof state !== "undefined") ? state : window.gameState;
     const seg = { points: [pt] };
-    state[currentKey] = seg;
-    state[listKey].push(seg);
+    st[currentKey] = seg;
+    st[listKey].push(seg);
     render();
 }
 
 function continueLineSegment(listKey, currentKey, pt, segCost = 6) {
-    const cur = state[currentKey];
+    const st = (typeof state !== "undefined") ? state : window.gameState;
+    const cur = st[currentKey];
     if (!cur) return;
     const pts = cur.points;
     const last = pts[pts.length - 1];
     if (Math.hypot(pt.x - last.x, pt.y - last.y) < 4) return;
     if (budget < segCost) {
         showToast("Недостаточно средств ($" + segCost + ")");
-        state[currentKey] = null;
+        st[currentKey] = null;
         return;
     }
     budget -= segCost;
@@ -59,7 +61,8 @@ function continuePipe(pt) {
 }
 
 function startPowerLine(pt) {
-    if (!Array.isArray(state.powerLines)) state.powerLines = [];
+    const st = (typeof state !== "undefined") ? state : window.gameState;
+    if (!Array.isArray(st.powerLines)) st.powerLines = [];
     startLineSegment("powerLines", "currentPowerLine", pt);
 }
 
@@ -68,7 +71,8 @@ function continuePowerLine(pt) {
 }
 
 function startWastePipe(pt) {
-    if (!Array.isArray(state.wastePipes)) state.wastePipes = [];
+    const st = (typeof state !== "undefined") ? state : window.gameState;
+    if (!Array.isArray(st.wastePipes)) st.wastePipes = [];
     startLineSegment("wastePipes", "currentWastePipe", pt);
 }
 
