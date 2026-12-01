@@ -84,7 +84,14 @@ function drawHud() {
     if (!hudVisible) return;
     const s = cityStats();
     const names = ["Свет", "Вода", "Мусор", "Уют"];
-    const wNet = (activeFilter === "water" || activeFilter === "pipes") ? computeWaterNetwork() : null;
+    const showWater = typeof isWaterOverlayActive === "function" ? isWaterOverlayActive() : (activeFilter === "water" || activeFilter === "pipes");
+    const showPower = typeof isPowerOverlayActive === "function" ? isPowerOverlayActive() : (activeFilter === "power" || activeFilter === "electricity");
+    const showWaste = typeof isWasteOverlayActive === "function" ? isWasteOverlayActive() : (activeFilter === "waste" || activeFilter === "sewage" || activeFilter === "trash");
+
+    const wNet = showWater ? computeWaterNetwork() : null;
+    const pNet = showPower && typeof computePowerNetwork === "function" ? computePowerNetwork() : null;
+    const waNet = showWaste && typeof computeWasteNetwork === "function" ? computeWasteNetwork() : null;
+
     const rows = [
         ["Жителей: " + s.pop, "#eceef2"],
         ["Раб. мест: " + s.jobs, "#e2c778"],
@@ -98,6 +105,18 @@ function drawHud() {
         rows.splice(2, 0, [
             "Водопровод: зд. " + wNet.suppliedBuildings.size + "/" + buildings.length + " · труб " + wNet.connectedPipes.size + "/" + pipes.length,
             wNet.connectedPipes.size > 0 ? "#7ac789" : "#e07a7a"
+        ]);
+    }
+    if (pNet) {
+        rows.splice(2, 0, [
+            "ЛЭП: зд. " + pNet.suppliedBuildings.size + "/" + buildings.length + " · линий " + pNet.connectedSegments.size + "/" + powerLines.length,
+            pNet.connectedSegments.size > 0 ? "#facc15" : "#e07a7a"
+        ]);
+    }
+    if (waNet) {
+        rows.splice(2, 0, [
+            "Отходы: зд. " + waNet.suppliedBuildings.size + "/" + buildings.length + " · труб " + waNet.connectedSegments.size + "/" + wastePipes.length,
+            waNet.connectedSegments.size > 0 ? "#c08457" : "#e07a7a"
         ]);
     }
     names.forEach((n, i) => rows.push([
@@ -295,6 +314,8 @@ document.getElementById("clear").onclick = () => {
     terr = [];
     ships = [];
     pipes = [];
+    powerLines = [];
+    wastePipes = [];
     oreZones = [];
     roadSig = "";
     statsSig = -1;
@@ -923,9 +944,17 @@ function fillFilterBar() {
         if (activeFilter === f.id) b.classList.add("active");
         b.onclick = () => {
             activeFilter = f.id;
-            if (activeFilter !== "pipes") {
+            if (!isWaterOverlayActive()) {
                 drawingPipe = false;
                 currentPipe = null;
+            }
+            if (!isPowerOverlayActive()) {
+                drawingPowerLine = false;
+                currentPowerLine = null;
+            }
+            if (!isWasteOverlayActive()) {
+                drawingWastePipe = false;
+                currentWastePipe = null;
             }
             fillFilterBar();
             render();
