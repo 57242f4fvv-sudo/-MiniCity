@@ -403,7 +403,10 @@ function continueRoad(point) {
     const isSideLane = currentRoad.type === "bike" || currentRoad.type === "turn_lane";
     const targetPt = isSideLane ? snapSideLaneAlongsideRoad(point, currentRoad.type, currentRoad) : point;
 
-    if (roadBlocked(targetPt, currentRoad.type)) {
+    const points = currentRoad.points;
+    const last = points[points.length - 1];
+
+    if (roadBlocked(targetPt, currentRoad.type) || (last && segmentBlockedByLots(last, targetPt, currentRoad.type))) {
         roadBreak = true;
         return;
     }
@@ -411,9 +414,6 @@ function continueRoad(point) {
         startRoad(targetPt, currentRoad.type);
         return;
     }
-
-    const points = currentRoad.points;
-    const last = points[points.length - 1];
 
     if (Math.hypot(targetPt.x - last.x, targetPt.y - last.y) < 4) return;
     if (isRoadSegmentDuplicate(last, targetPt)) return;
@@ -546,13 +546,44 @@ function hitsLotExact(px, py, pad, lot) {
            py > lot.y0 - pad && py < lot.y1 + pad;
 }
 
+function getActiveLotsList() {
+    if (typeof lots !== "undefined" && Array.isArray(lots)) return lots;
+    if (typeof window !== "undefined" && Array.isArray(window.lots)) return window.lots;
+    return [];
+}
+
+function getActiveRoadSettings() {
+    if (typeof roadSettings !== "undefined" && roadSettings) return roadSettings;
+    if (typeof window !== "undefined" && window.roadSettings) return window.roadSettings;
+    return EXTRA_ROAD_SETTINGS;
+}
+
 function roadBlocked(p, type) {
-    const h = (roadSettings[type] ? roadSettings[type].width : 14) / 2;
+    const rMap = getActiveRoadSettings();
+    const h = ((rMap && rMap[type] && rMap[type].width) || (EXTRA_ROAD_SETTINGS[type] && EXTRA_ROAD_SETTINGS[type].width) || 14) / 2;
     if (pointHitsWater(p.x, p.y, h)) return true;
     if (type === "driveway" || type === "bike" || type === "turn_lane") return false;
-    if (Array.isArray(lots)) {
-        for (const l of lots) {
-            if (hitsLotExact(p.x, p.y, h, l)) return true;
+    const lotList = getActiveLotsList();
+    for (const l of lotList) {
+        if (hitsLotExact(p.x, p.y, h, l)) return true;
+    }
+    return false;
+}
+
+function segmentBlockedByLots(a, b, type) {
+    const rMap = getActiveRoadSettings();
+    const h = ((rMap && rMap[type] && rMap[type].width) || (EXTRA_ROAD_SETTINGS[type] && EXTRA_ROAD_SETTINGS[type].width) || 14) / 2;
+    if (type === "driveway" || type === "bike" || type === "turn_lane") return false;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.ceil(dist / Math.max(2, h * 0.6)));
+    for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const sx = a.x + (b.x - a.x) * t;
+        const sy = a.y + (b.y - a.y) * t;
+        if (pointHitsWater(sx, sy, h)) return true;
+        const lotList = getActiveLotsList();
+        for (const l of lotList) {
+            if (hitsLotExact(sx, sy, h, l)) return true;
         }
     }
     return false;
