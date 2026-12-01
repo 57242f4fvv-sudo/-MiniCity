@@ -448,13 +448,96 @@ function pointHitsWater(px, py, pad) {
     return false;
 }
 
+function pointInPolygon(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        const intersect = ((yi > py) !== (yj > py)) &&
+            (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function distToPolygon(px, py, poly) {
+    if (!Array.isArray(poly) || poly.length === 0) return Infinity;
+    if (poly.length === 1) return Math.hypot(px - poly[0].x, py - poly[0].y);
+    let minD = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const d = distanceToSegment({ x: px, y: py }, a, b);
+        if (d < minD) minD = d;
+    }
+    return minD;
+}
+
+function getBuildingFootprintPolys(lot) {
+    if (!lot || typeof lot !== "object") return [];
+    const polys = [];
+    if (Array.isArray(lot.parts) && lot.parts.length > 0) {
+        for (const part of lot.parts) {
+            if (Array.isArray(part.pts) && part.pts.length >= 3) polys.push(part.pts);
+            else if (Array.isArray(part.poly) && part.poly.length >= 3) polys.push(part.poly);
+            else if (Number.isFinite(part.x0) && Number.isFinite(part.y0) && Number.isFinite(part.x1) && Number.isFinite(part.y1)) {
+                polys.push([
+                    { x: part.x0, y: part.y0 },
+                    { x: part.x1, y: part.y0 },
+                    { x: part.x1, y: part.y1 },
+                    { x: part.x0, y: part.y1 }
+                ]);
+            }
+        }
+    }
+    if (Array.isArray(lot.polys) && lot.polys.length > 0) {
+        for (const p of lot.polys) {
+            if (Array.isArray(p) && p.length >= 3) polys.push(p);
+        }
+    }
+    if (Array.isArray(lot.footprint) && lot.footprint.length >= 3) {
+        polys.push(lot.footprint);
+    }
+    if (Array.isArray(lot.poly) && lot.poly.length >= 3) {
+        polys.push(lot.poly);
+    }
+    if (Array.isArray(lot.wings) && lot.wings.length > 0) {
+        for (const w of lot.wings) {
+            if (Array.isArray(w.pts) && w.pts.length >= 3) polys.push(w.pts);
+            else if (Number.isFinite(w.x0) && Number.isFinite(w.y0) && Number.isFinite(w.x1) && Number.isFinite(w.y1)) {
+                polys.push([
+                    { x: w.x0, y: w.y0 },
+                    { x: w.x1, y: w.y0 },
+                    { x: w.x1, y: w.y1 },
+                    { x: w.x0, y: w.y1 }
+                ]);
+            }
+        }
+    }
+    return polys;
+}
+
+function hitsLotExact(px, py, pad, lot) {
+    const polys = getBuildingFootprintPolys(lot);
+    if (polys.length > 0) {
+        for (const poly of polys) {
+            if (pointInPolygon(px, py, poly)) return true;
+            if (distToPolygon(px, py, poly) < pad) return true;
+        }
+        return false;
+    }
+    return px > lot.x0 - pad && px < lot.x1 + pad &&
+           py > lot.y0 - pad && py < lot.y1 + pad;
+}
+
 function roadBlocked(p, type) {
     const h = (roadSettings[type] ? roadSettings[type].width : 14) / 2;
     if (pointHitsWater(p.x, p.y, h)) return true;
     if (type === "driveway" || type === "bike" || type === "turn_lane") return false;
-    for (const l of lots) {
-        if (p.x > l.x0 - h && p.x < l.x1 + h &&
-            p.y > l.y0 - h && p.y < l.y1 + h) return true;
+    if (Array.isArray(lots)) {
+        for (const l of lots) {
+            if (hitsLotExact(p.x, p.y, h, l)) return true;
+        }
     }
     return false;
 }
@@ -1005,6 +1088,10 @@ window.startRoad = startRoad;
 window.isRoadSegmentDuplicate = isRoadSegmentDuplicate;
 window.continueRoad = continueRoad;
 window.pointHitsWater = pointHitsWater;
+window.pointInPolygon = pointInPolygon;
+window.distToPolygon = distToPolygon;
+window.getBuildingFootprintPolys = getBuildingFootprintPolys;
+window.hitsLotExact = hitsLotExact;
 window.roadBlocked = roadBlocked;
 window.snapDriveway = snapDriveway;
 window.finishRoad = finishRoad;
