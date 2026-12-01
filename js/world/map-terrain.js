@@ -145,14 +145,166 @@ function drawBeachDetails(s) {
     }
 }
 
+function drawWaterShimmers(s) {
+    if (s.x1 < view.x0 || s.x0 > view.x1 || s.y1 < view.y0 || s.y0 > view.y1) return;
+    if (zoom < 0.35 || !s.pts || s.pts.length < 2) return;
+    const tNow = (typeof performance !== "undefined" ? performance.now() : 0) * 0.0012;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 0; i < s.pts.length - 1; i++) {
+        const a = s.pts[i], b = s.pts[i + 1];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 16) continue;
+        const tx = dx / len, ty = dy / len;
+        const nx = -ty, ny = tx;
+        const steps = Math.min(4, Math.floor(len / 28));
+        for (let k = 1; k <= steps; k++) {
+            const u = k / (steps + 1);
+            const wave = Math.sin(tNow + i * 0.85 + k * 1.7) * (s.r * 0.26);
+            const cx = a.x + dx * u + nx * wave;
+            const cy = a.y + dy * u + ny * wave;
+            const hl = Math.min(11, Math.max(4.5, s.r * 0.42));
+            ctx.strokeStyle = "rgba(186, 230, 253, 0.24)";
+            ctx.lineWidth = Math.max(1.1, 1.4 / zoom);
+            ctx.beginPath();
+            ctx.moveTo(cx - tx * hl, cy - ty * hl);
+            ctx.lineTo(cx + tx * hl, cy + ty * hl);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
 function drawTerrain() {
-    terr.forEach(s => { if (s.kind === "sand") strokeTerr(s, s.r * 2, s.color); });
-    terr.forEach(s => { if (s.kind === "beach") strokeTerr(s, s.r * 2, s.color); });
+    terr.forEach(s => { if (s.kind === "sand") strokeTerr(s, s.r * 2 + 4, "#c8b37e"); });
+    terr.forEach(s => { if (s.kind === "beach") strokeTerr(s, s.r * 2 + 2, "#d4be87"); });
     terr.forEach(s => { if (s.kind === "beach") drawBeachDetails(s); });
-    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2 + 8, "#c2ac74"); });
-    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2, "#4694c4"); });
-    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, Math.max(4, s.r * 1.45), "#2d72a3"); });
-    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, Math.max(2, s.r * 0.85), "#1b496e"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2 + 10, "#cbb57c"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2 + 3, "#67b7e3"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2, "#3b8ec2"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, Math.max(4, s.r * 1.45), "#266c9e"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, Math.max(2, s.r * 0.82), "#18466b"); });
+    terr.forEach(s => { if (s.kind === "water") drawWaterShimmers(s); });
+}
+
+function isPointNearWaterOrBeach(x, y, extraPad = 6) {
+    if (!Array.isArray(terr)) return false;
+    for (const s of terr) {
+        if (s.kind !== "water" && s.kind !== "sand" && s.kind !== "beach") continue;
+        const pad = s.r + extraPad;
+        if (x < s.x0 - pad || x > s.x1 + pad || y < s.y0 - pad || y > s.y1 + pad) continue;
+        const pts = s.pts;
+        if (!pts || pts.length === 0) continue;
+        if (pts.length === 1 && Math.hypot(x - pts[0].x, y - pts[0].y) < pad) return true;
+        for (let i = 0; i < pts.length - 1; i++) {
+            if (distanceToSegment({ x, y }, pts[i], pts[i + 1]) < pad) return true;
+        }
+    }
+    return false;
+}
+
+function buildWorldTrees(W, H, biome, seedNum, roughLvl) {
+    const rng = seededRng((seedNum || 1) * 97 + 13);
+    const list = [];
+    const densityMap = {
+        dry: 0.00004,
+        green: 0.00038,
+        river: 0.00024,
+        delta: 0.00028,
+        sea: 0.00018,
+        bay_river: 0.00022,
+        archipelago: 0.00025
+    };
+    const baseDensity = (densityMap[biome] || 0.0002) * (0.65 + (roughLvl || 0.5) * 0.7);
+    const area = W * H;
+    const targetCount = Math.min(1800, Math.max(40, Math.round(area * baseDensity)));
+
+    // Несколько естественных рощ (кластеров) вместо чисто случайного шума
+    const groveCount = Math.max(3, Math.min(18, Math.round(targetCount / 75)));
+    const groves = [];
+    for (let g = 0; g < groveCount; g++) {
+        groves.push({
+            x: W * (0.08 + rng() * 0.84),
+            y: H * (0.08 + rng() * 0.84),
+            rad: Math.min(W, H) * (0.06 + rng() * 0.09)
+        });
+    }
+
+    const palettes = {
+        dry: ["#6e7d3b", "#7f8c43", "#8c7a44"],
+        green: ["#235924", "#2e732d", "#3d8c37"],
+        river: ["#255e28", "#327831", "#448f3a"],
+        delta: ["#29662d", "#378237", "#4a963e"],
+        sea: ["#245b2b", "#2f7035", "#3d8540"],
+        bay_river: ["#255e28", "#327831", "#448f3a"],
+        archipelago: ["#23612c", "#307a37", "#419141"]
+    };
+    const cols = palettes[biome] || palettes.green;
+
+    let attempts = 0;
+    while (list.length < targetCount && attempts < targetCount * 5) {
+        attempts++;
+        let x, y;
+        if (rng() < 0.65 && groves.length > 0) {
+            const gr = groves[Math.floor(rng() * groves.length)];
+            const ang = rng() * Math.PI * 2;
+            const dist = Math.pow(rng(), 0.7) * gr.rad;
+            x = gr.x + Math.cos(ang) * dist;
+            y = gr.y + Math.sin(ang) * dist;
+        } else {
+            x = 16 + rng() * (W - 32);
+            y = 16 + rng() * (H - 32);
+        }
+        if (x < 8 || y < 8 || x > W - 8 || y > H - 8) continue;
+        if (isPointNearWaterOrBeach(x, y, 7)) continue;
+
+        const r = 2.6 + rng() * 3.4;
+        const kindRoll = rng();
+        const kind = kindRoll < 0.34 ? "pine" : "leafy";
+        const col = cols[Math.floor(rng() * cols.length)];
+        list.push({ x, y, r, kind, col });
+    }
+    return list;
+}
+
+function drawWorldTrees() {
+    if (!Array.isArray(window.worldTrees) || window.worldTrees.length === 0) return;
+    if (zoom < 0.28) return;
+    ctx.save();
+    for (const tr of window.worldTrees) {
+        if (tr.x + tr.r * 2 < view.x0 || tr.x - tr.r * 2 > view.x1 ||
+            tr.y + tr.r * 2 < view.y0 || tr.y - tr.r * 2 > view.y1) continue;
+
+        // Мягкая тень
+        ctx.fillStyle = "rgba(10, 22, 12, 0.24)";
+        ctx.beginPath();
+        ctx.arc(tr.x + 1.2, tr.y + 1.4, tr.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (tr.kind === "pine") {
+            ctx.fillStyle = tr.col;
+            ctx.beginPath();
+            ctx.moveTo(tr.x, tr.y - tr.r * 1.25);
+            ctx.lineTo(tr.x + tr.r * 0.95, tr.y + tr.r * 0.85);
+            ctx.lineTo(tr.x - tr.r * 0.95, tr.y + tr.r * 0.85);
+            ctx.closePath();
+            ctx.fill();
+        } else {
+            ctx.fillStyle = tr.col;
+            ctx.beginPath();
+            ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (zoom >= 0.65) {
+                ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+                ctx.beginPath();
+                ctx.arc(tr.x - tr.r * 0.28, tr.y - tr.r * 0.28, tr.r * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+    ctx.restore();
 }
 
 function distRectToPoint(r, px, py) {
@@ -186,15 +338,34 @@ function hitsWater(r) {
     return false;
 }
 
+function projectOutOfCircle(q, center, radius) {
+    const dx = q.x - center.x;
+    const dy = q.y - center.y;
+    const d = Math.hypot(dx, dy);
+    if (d >= radius) return { x: q.x, y: q.y };
+    if (d < 1e-4) return { x: center.x + radius + 0.5, y: center.y };
+    const k = (radius + 0.4) / d;
+    return { x: center.x + dx * k, y: center.y + dy * k };
+}
+
 function fillLandAt(pt, r) {
     let changed = false;
+    const pushIfDistinct = (arr, q) => {
+        if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) return;
+        const last = arr[arr.length - 1];
+        if (!last || Math.hypot(q.x - last.x, q.y - last.y) >= 2.5) {
+            arr.push({ x: q.x, y: q.y });
+        }
+    };
+
     for (let i = terr.length - 1; i >= 0; i--) {
         const s = terr[i];
         if (s.kind !== "water" && s.kind !== "sand" && s.kind !== "beach") continue;
-        const limit = s.r + r;
+        const limit = Math.max(2, s.r + r);
         if (s.x1 < pt.x - limit || s.x0 > pt.x + limit || s.y1 < pt.y - limit || s.y0 > pt.y + limit) continue;
         const p = s.pts;
         if (!p || p.length === 0) continue;
+
         if (p.length === 1) {
             if (Math.hypot(pt.x - p[0].x, pt.y - p[0].y) < limit) {
                 terr.splice(i, 1);
@@ -202,12 +373,12 @@ function fillLandAt(pt, r) {
             }
             continue;
         }
-        // Split stroke into remaining sub-segments outside brush radius
+
         const chunks = [];
         let cur = [];
         const m = s.r + 8;
         const pushChunk = arr => {
-            if (arr.length === 0) return;
+            if (arr.length < 2) return;
             let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
             for (const q of arr) {
                 x0 = Math.min(x0, q.x - m); y0 = Math.min(y0, q.y - m);
@@ -216,21 +387,60 @@ function fillLandAt(pt, r) {
             chunks.push({ kind: s.kind, r: s.r, color: s.color, pts: arr, x0, y0, x1, y1 });
         };
 
-        let segHit = false;
-        for (let j = 0; j < p.length; j++) {
-            const q = p[j];
-            const inside = Math.hypot(pt.x - q.x, pt.y - q.y) < limit;
-            const prevHit = j > 0 && distanceToSegment(pt, p[j - 1], q) < limit;
-            if (inside || prevHit) {
-                segHit = true;
-                if (cur.length > 0) { pushChunk(cur); cur = []; }
-                if (!inside) cur.push(q);
+        let touched = false;
+        for (let j = 0; j < p.length - 1; j++) {
+            const a = p[j];
+            const b = p[j + 1];
+            const da = Math.hypot(a.x - pt.x, a.y - pt.y);
+            const db = Math.hypot(b.x - pt.x, b.y - pt.y);
+            const aIn = da < limit;
+            const bIn = db < limit;
+            const segHit = distanceToSegment(pt, a, b) < limit;
+
+            if (!aIn && !bIn && !segHit) {
+                pushIfDistinct(cur, a);
+                if (j === p.length - 2) pushIfDistinct(cur, b);
+                continue;
+            }
+
+            touched = true;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const fx = a.x - pt.x;
+            const fy = a.y - pt.y;
+            const segLen2 = dx * dx + dy * dy || 1e-6;
+            const projB = Math.max(0, Math.min(1, (-fx * dx - fy * dy) / segLen2));
+            const closest = { x: a.x + dx * projB, y: a.y + dy * projB };
+            const edgePt = projectOutOfCircle(closest, pt, limit);
+
+            if (!aIn && bIn) {
+                pushIfDistinct(cur, a);
+                pushIfDistinct(cur, edgePt);
+                pushChunk(cur);
+                cur = [];
+            } else if (aIn && !bIn) {
+                if (cur.length > 0) {
+                    pushChunk(cur);
+                    cur = [];
+                }
+                pushIfDistinct(cur, edgePt);
+                pushIfDistinct(cur, b);
+            } else if (!aIn && !bIn && segHit) {
+                // Сегмент проходит касательно/через круг, но оба конца снаружи
+                pushIfDistinct(cur, a);
+                pushIfDistinct(cur, edgePt);
+                pushIfDistinct(cur, b);
             } else {
-                cur.push(q);
+                // Оба конца внутри круга — рвём текущий фрагмент
+                if (cur.length > 0) {
+                    pushChunk(cur);
+                    cur = [];
+                }
             }
         }
-        if (segHit) {
-            if (cur.length > 0) pushChunk(cur);
+
+        if (touched) {
+            if (cur.length >= 2) pushChunk(cur);
             terr.splice(i, 1, ...chunks);
             changed = true;
         }
@@ -401,6 +611,7 @@ function render() {
     };
 
     drawTerrain();
+    drawWorldTrees();
     greens.forEach(g => drawGreen(g));
     parks.forEach(drawPark);
 
@@ -699,6 +910,7 @@ function generateWorld(biome) {
     const W = mapWidth * CELL;
     const H = mapHeight * CELL;
     terr = buildWorldTerrain(W, H, b, worldSeed, worldWaterLevel, worldRoughness, worldBeachLevel);
+    window.worldTrees = buildWorldTrees(W, H, b, worldSeed, worldRoughness);
 }
 
 window.drawFilterOverlay = drawFilterOverlay;
