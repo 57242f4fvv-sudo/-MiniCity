@@ -84,21 +84,31 @@ function isCityInspectionActive() {
     return Boolean(window.cityInspectMode) || activeFilter === "inspect";
 }
 
-function getHudTopOffset() {
-    const hdr = document.querySelector("header, #hdr, .topbar, .top-bar");
-    if (!hdr) return 8;
-    const rect = hdr.getBoundingClientRect();
-    if (rect.height > 0 && rect.bottom > 0 && rect.bottom < 140) {
-        return Math.round(rect.bottom + 8);
-    }
-    return 8;
+function getTopBarsBottomY() {
+    let maxBottom = 0;
+    const ids = [
+        "hdr", "topBar", "topHud", "simBar", "speedBar",
+        "filterbar", "roadbar", "railbar", "utilbar", "srvbar",
+        "terrbar", "parkbar", "portbar", "resbar", "buildbar"
+    ];
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el || el.classList.contains("hidden")) return;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && rect.bottom < window.innerHeight * 0.65) {
+            if (rect.bottom > maxBottom) maxBottom = rect.bottom;
+        }
+    });
+    return maxBottom > 0 ? Math.round(maxBottom + 8) : 8;
 }
 
 function drawHud() {
     if (!hudVisible) return;
     const s = cityStats();
     const detailed = isCityInspectionActive();
-    const topY = getHudTopOffset();
+    const topY = getTopBarsBottomY();
 
     const rows = [
         ["Жителей: " + s.pop, "#eceef2"],
@@ -127,8 +137,8 @@ function drawHud() {
         ]));
     }
 
-    const W = detailed ? 236 : 168;
-    const colW = detailed ? 108 : 144;
+    const W = detailed ? 236 : 166;
+    const colW = detailed ? 108 : 142;
     const rowH = 17;
     const padX = 11;
     const placed = [];
@@ -179,6 +189,65 @@ function drawHud() {
         ctx.fillText(p.r[0], px + 10, py);
     });
     ctx.restore();
+}
+
+function layoutTopToolbars() {
+    const subBars = [
+        "filterbar", "roadbar", "railbar", "utilbar", "srvbar",
+        "terrbar", "parkbar", "portbar", "resbar", "buildbar"
+    ];
+
+    // Приводим все панели к нормальному блочному/flex-потоку без наслоения и обрезки
+    subBars.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.position = "relative";
+        el.style.top = "auto";
+        el.style.left = "auto";
+        el.style.right = "auto";
+        el.style.bottom = "auto";
+        el.style.transform = "none";
+        el.style.zIndex = "20";
+        el.style.display = el.classList.contains("hidden") ? "none" : "flex";
+        el.style.flexWrap = "wrap";
+        el.style.alignItems = "center";
+        el.style.gap = "5px";
+        el.style.maxWidth = "100%";
+        el.style.boxSizing = "border-box";
+        el.style.overflow = "visible";
+        el.style.height = "auto";
+        el.style.maxHeight = "none";
+        el.style.marginTop = "4px";
+    });
+
+    // Если видимые верхние панели находятся в одном контейнере, сдвигаем последующие ниже предыдущих
+    subBars.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el || el.classList.contains("hidden")) return;
+        const parent = el.parentElement;
+        if (!parent) return;
+        parent.style.overflow = "visible";
+        parent.style.height = "auto";
+        parent.style.maxHeight = "none";
+
+        let prevBottom = 0;
+        Array.from(parent.children).forEach(child => {
+            if (child === el) return;
+            if (child.classList && child.classList.contains("hidden")) return;
+            const cs = getComputedStyle(child);
+            if (cs.display === "none" || cs.visibility === "hidden") return;
+            const r = child.getBoundingClientRect();
+            if (r.height > 0 && r.bottom > prevBottom && r.bottom < window.innerHeight * 0.65) {
+                prevBottom = r.bottom;
+            }
+        });
+
+        const curRect = el.getBoundingClientRect();
+        if (prevBottom > 0 && curRect.top < prevBottom + 4) {
+            const delta = Math.ceil(prevBottom + 4 - curRect.top);
+            el.style.marginTop = (parseFloat(el.style.marginTop) || 4) + delta + "px";
+        }
+    });
 }
 
 function renderCalendarModal() {
@@ -259,6 +328,7 @@ function updateSimBar() {
         dEl.textContent = "📅 " + dt.dayOfMonth + " " + dt.monthShort + " Г" + dt.year + " · Д." + dt.totalDays;
     }
     if (hEl) hEl.textContent = mapWidth + "×" + mapHeight;
+    layoutTopToolbars();
 }
 
 // ======================================
@@ -289,6 +359,7 @@ document.querySelectorAll("[data-tool]").forEach(button => {
         if (selectedTool === "services") {
             fillSrvBar();
         }
+        layoutTopToolbars();
         render();
         if (["res", "com", "ind"].includes(selectedTool)) {
             buildingCat = selectedTool;
@@ -298,6 +369,7 @@ document.querySelectorAll("[data-tool]").forEach(button => {
             .forEach(b => b.classList.remove("active"));
         button.classList.add("active");
         syncQuickRotate();
+        layoutTopToolbars();
     });
 });
 
@@ -597,6 +669,7 @@ function fillBuildBar() {
 
         buildbar.appendChild(button);
     });
+    layoutTopToolbars();
 }
 
 function fillSrvBar() {
@@ -640,6 +713,7 @@ function fillSrvBar() {
         });
         srvbar.appendChild(b);
     });
+    layoutTopToolbars();
 }
 
 function selectActive(barId, id) {
@@ -689,6 +763,7 @@ function fillRoadBar() {
         fillRoadBar();
     });
     roadbar.appendChild(bParkLot);
+    layoutTopToolbars();
 }
 
 fillRoadBar();
@@ -735,6 +810,7 @@ function fillRailBar() {
 
     rotate3.classList.toggle("active", buildingRotated);
     railbar.appendChild(rotate3);
+    layoutTopToolbars();
 }
 
 fillRailBar();
@@ -755,13 +831,9 @@ Object.entries(buildingTypes).forEach(([id, t]) => {
     b.dataset.building = id;
     b.textContent = t.name + " ($" + t.cost + ")";
     b.style.borderLeft = "4px solid " + t.roof;
-    addEventListenerToUtil(b, id);
+    b.addEventListener("click", () => selectActive("utilbar", id));
     utilbar.appendChild(b);
 });
-
-function addEventListenerToUtil(b, id) {
-    b.addEventListener("click", () => selectActive("utilbar", id));
-}
 
 const terrbar = document.getElementById("terrbar");
 
@@ -798,6 +870,7 @@ function buildTerrBar() {
     });
     wrap.appendChild(slider);
     terrbar.appendChild(wrap);
+    layoutTopToolbars();
 }
 
 buildTerrBar();
@@ -896,6 +969,7 @@ function fillResBar() {
             };
             resbar.appendChild(b);
         });
+        layoutTopToolbars();
         return;
     }
 
@@ -949,29 +1023,15 @@ function fillResBar() {
 
     applyRotationState();
     resbar.appendChild(rotate5);
+    layoutTopToolbars();
 }
 
 fillResBar();
 
 const filterbar = document.getElementById("filterbar");
 
-function ensureFilterBarLayout() {
-    if (!filterbar) return;
-    filterbar.style.display = "flex";
-    filterbar.style.flexWrap = "wrap";
-    filterbar.style.alignItems = "center";
-    filterbar.style.gap = "6px";
-    filterbar.style.maxWidth = "100%";
-    filterbar.style.overflow = "visible";
-    if (filterbar.parentElement) {
-        filterbar.parentElement.style.overflow = "visible";
-        filterbar.parentElement.style.maxHeight = "none";
-    }
-}
-
 function fillFilterBar() {
     if (!filterbar) return;
-    ensureFilterBarLayout();
     filterbar.innerHTML = "";
     FILTER_DEFS.forEach(f => {
         const b = document.createElement("button");
@@ -991,14 +1051,17 @@ function fillFilterBar() {
         };
         filterbar.appendChild(b);
     });
+    layoutTopToolbars();
 }
 
 fillFilterBar();
+window.addEventListener("resize", layoutTopToolbars);
 
 window.showToast = showToast;
 window.renderMarketModal = renderMarketModal;
 window.drawNeeds = drawNeeds;
 window.drawHud = drawHud;
+window.layoutTopToolbars = layoutTopToolbars;
 window.renderCalendarModal = renderCalendarModal;
 window.updateSimBar = updateSimBar;
 window.fillBuildBar = fillBuildBar;
