@@ -476,6 +476,22 @@ function distToPolygon(px, py, poly) {
 function getBuildingFootprintPolys(lot) {
     if (!lot || typeof lot !== "object") return [];
     const polys = [];
+    if (typeof getLotPolygonPoints === "function") {
+        const shapePoly = getLotPolygonPoints(lot);
+        if (Array.isArray(shapePoly) && shapePoly.length >= 3) {
+            polys.push(shapePoly);
+        }
+    } else if (
+        Number.isFinite(lot.x0) && Number.isFinite(lot.y0) &&
+        Number.isFinite(lot.x1) && Number.isFinite(lot.y1) &&
+        typeof buildingTypes === "object" && buildingTypes &&
+        lot.type && buildingTypes[lot.type] && buildingTypes[lot.type].shape &&
+        buildingTypes[lot.type].shape !== "rect" &&
+        typeof getShapePolygonPoints === "function"
+    ) {
+        const sp = getShapePolygonPoints(lot, buildingTypes[lot.type].shape, Boolean(lot.rotated));
+        if (Array.isArray(sp) && sp.length >= 3) polys.push(sp);
+    }
     if (Array.isArray(lot.parts) && lot.parts.length > 0) {
         for (const part of lot.parts) {
             if (Array.isArray(part.pts) && part.pts.length >= 3) polys.push(part.pts);
