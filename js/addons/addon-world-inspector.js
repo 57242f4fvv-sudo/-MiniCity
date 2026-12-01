@@ -99,6 +99,8 @@ if (clearBtn) {
         terr = [];
         ships = [];
         pipes = [];
+        powerLines = [];
+        wastePipes = [];
         oreZones = [];
         budget = 25000;
         day = 1;
@@ -180,7 +182,6 @@ render = function() {
         }
     }
 
-    // Визуальный индикатор радиуса ластика
     if (selectedTool === 'erase' && hoverWorld) {
         ctx.save();
         ctx.translate(cameraX, cameraY);
@@ -297,7 +298,6 @@ function openObjectInspector(worldPt) {
         }
     }
 
-    // 2) Проверяем суда и причалы
     for (let i = ships.length - 1; i >= 0; i--) {
         const s = ships[i];
         const r = shipRect(s.x, s.y, s.kind, s.rotated);
@@ -324,7 +324,6 @@ function openObjectInspector(worldPt) {
         }
     }
 
-    // 3) Проверяем месторождения руды
     for (let i = oreZones.length - 1; i >= 0; i--) {
         const z = oreZones[i];
         if (worldPt.x >= z.x0 && worldPt.x <= z.x1 && worldPt.y >= z.y0 && worldPt.y <= z.y1) {
