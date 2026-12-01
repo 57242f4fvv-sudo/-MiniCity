@@ -533,7 +533,43 @@ function getBuildingFootprintPolys(lot) {
     return polys;
 }
 
+function getBuildingRectForLot(lot) {
+    if (!lot || typeof lot !== "object") return null;
+    if (Number.isFinite(lot.x0) && Number.isFinite(lot.y0) && Number.isFinite(lot.x1) && Number.isFinite(lot.y1)) {
+        return { x0: lot.x0, y0: lot.y0, x1: lot.x1, y1: lot.y1 };
+    }
+    const cx = Number.isFinite(lot.cx) ? lot.cx : (Number.isFinite(lot.x) ? lot.x : NaN);
+    const cy = Number.isFinite(lot.cy) ? lot.cy : (Number.isFinite(lot.y) ? lot.y : NaN);
+    const bMap = (typeof buildingTypes === "object" && buildingTypes)
+        ? buildingTypes
+        : (typeof window !== "undefined" && window.buildingTypes ? window.buildingTypes : null);
+    const tKey = lot.type || lot.kind || lot.bType || lot.buildingType || lot.building;
+    const bt = (tKey && bMap && bMap[tKey]) ? bMap[tKey] : null;
+    const w = Number.isFinite(lot.w) ? lot.w : (bt && Number.isFinite(bt.w) ? bt.w : NaN);
+    const h = Number.isFinite(lot.h) ? lot.h : (bt && Number.isFinite(bt.h) ? bt.h : NaN);
+    if (Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(w) && Number.isFinite(h)) {
+        const rot = lot.rotated ?? lot.rot ?? lot.flip;
+        const dims = (typeof getRotatedDims === "function") ? getRotatedDims(w, h, rot) : { w, h };
+        return { x0: cx - dims.w / 2, y0: cy - dims.h / 2, x1: cx + dims.w / 2, y1: cy + dims.h / 2 };
+    }
+    return null;
+}
+
 function hitsLotExact(px, py, pad, lot) {
+    const rect = getBuildingRectForLot(lot);
+    const bMap = (typeof buildingTypes === "object" && buildingTypes)
+        ? buildingTypes
+        : (typeof window !== "undefined" && window.buildingTypes ? window.buildingTypes : null);
+    const tKey = lot && (lot.type || lot.kind || lot.bType || lot.buildingType || lot.building);
+    const bt = (tKey && bMap && bMap[tKey]) ? bMap[tKey] : null;
+    const shape = (lot && (lot.shape || lot.bShape)) || (bt && bt.shape) || "rect";
+    const rot = lot ? (lot.rotated ?? lot.rot ?? lot.flip) : 0;
+
+    // Если в проекте уже есть точная pointInShape из buildings-resources.js — используем её (она учитывает L/U/cross/rot точно!)
+    if (rect && typeof window !== "undefined" && typeof window.pointInShape === "function") {
+        return window.pointInShape(px, py, rect, shape, rot, pad);
+    }
+
     const polys = getBuildingFootprintPolys(lot);
     if (polys.length > 0) {
         for (const poly of polys) {
@@ -542,8 +578,9 @@ function hitsLotExact(px, py, pad, lot) {
         }
         return false;
     }
-    return px > lot.x0 - pad && px < lot.x1 + pad &&
-           py > lot.y0 - pad && py < lot.y1 + pad;
+    if (!rect) return false;
+    return px > rect.x0 - pad && px < rect.x1 + pad &&
+           py > rect.y0 - pad && py < rect.y1 + pad;
 }
 
 function getActiveLotsList() {
