@@ -322,6 +322,8 @@ const FILTER_DEFS = [
     { id: "none",       label: "Обычный" },
     { id: "water",      label: "Вода" },
     { id: "pipes",      label: "Трубы (под землёй)" },
+    { id: "power",      label: "Электричество" },
+    { id: "waste",      label: "Утилизация" },
     { id: "srv_med",    label: "Скорая" },
     { id: "srv_fire",   label: "Пожарная" },
     { id: "srv_police", label: "Милиция" }
