@@ -80,107 +80,60 @@ function drawNeeds(r, b) {
     }
 }
 
-function isCityInspectionActive() {
-    return Boolean(window.cityInspectMode) || activeFilter === "inspect";
-}
-
-function getTopBarsBottomY() {
-    let maxBottom = 0;
-    const ids = [
-        "hdr", "topBar", "topHud", "simBar", "speedBar",
-        "filterbar", "roadbar", "railbar", "utilbar", "srvbar",
-        "terrbar", "parkbar", "portbar", "resbar", "buildbar"
-    ];
-    ids.forEach(id => {
-        const el = document.getElementById(id);
-        if (!el || el.classList.contains("hidden")) return;
-        const cs = getComputedStyle(el);
-        if (cs.display === "none" || cs.visibility === "hidden") return;
-        const rect = el.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0 && rect.bottom < window.innerHeight * 0.65) {
-            if (rect.bottom > maxBottom) maxBottom = rect.bottom;
-        }
-    });
-    return maxBottom > 0 ? Math.round(maxBottom + 8) : 8;
-}
-
 function drawHud() {
     if (!hudVisible) return;
     const s = cityStats();
-    const detailed = isCityInspectionActive();
-    const topY = getTopBarsBottomY();
-
+    const names = ["Свет", "Вода", "Мусор", "Уют"];
+    const wNet = (activeFilter === "water" || activeFilter === "pipes") ? computeWaterNetwork() : null;
     const rows = [
         ["Жителей: " + s.pop, "#eceef2"],
-        ["Раб. мест: " + s.jobs, "#e2c778"]
+        ["Раб. мест: " + s.jobs, "#e2c778"],
+        ["Скорая: " + s.srvHave.med + "/" + s.srvNeed.med, s.srvHave.med >= s.srvNeed.med ? "#7ac789" : "#e07a7a"],
+        ["Пожарн.: " + s.srvHave.fire + "/" + s.srvNeed.fire, s.srvHave.fire >= s.srvNeed.fire ? "#7ac789" : "#e07a7a"],
+        ["Милиция: " + s.srvHave.police + "/" + s.srvNeed.police, s.srvHave.police >= s.srvNeed.police ? "#7ac789" : "#e07a7a"],
+        ["Сырьё скл.: " + Math.round(totalRawStock()) + " · Слитки: " + Math.round(totalIngotStock()), "#d8c38a"],
+        ["Выручка рынка: $" + Math.round(totalMarketSales), "#8cc8ff"]
     ];
-
-    if (detailed) {
-        const names = ["Свет", "Вода", "Мусор", "Уют"];
-        const wNet = (activeFilter === "water" || activeFilter === "pipes") ? computeWaterNetwork() : null;
-        rows.push(
-            ["Скорая: " + s.srvHave.med + "/" + s.srvNeed.med, s.srvHave.med >= s.srvNeed.med ? "#7ac789" : "#e07a7a"],
-            ["Пожарн.: " + s.srvHave.fire + "/" + s.srvNeed.fire, s.srvHave.fire >= s.srvNeed.fire ? "#7ac789" : "#e07a7a"],
-            ["Милиция: " + s.srvHave.police + "/" + s.srvNeed.police, s.srvHave.police >= s.srvNeed.police ? "#7ac789" : "#e07a7a"],
-            ["Сырьё скл.: " + Math.round(totalRawStock()) + " · Слитки: " + Math.round(totalIngotStock()), "#d8c38a"],
-            ["Выручка рынка: $" + Math.round(totalMarketSales), "#8cc8ff"]
-        );
-        if (wNet) {
-            rows.splice(2, 0, [
-                "Водопровод: зд. " + wNet.suppliedBuildings.size + "/" + buildings.length + " · труб " + wNet.connectedPipes.size + "/" + pipes.length,
-                wNet.connectedPipes.size > 0 ? "#7ac789" : "#e07a7a"
-            ]);
-        }
-        names.forEach((n, i) => rows.push([
-            n + ": " + s.have[i] + "/" + s.need[i],
-            s.have[i] >= s.need[i] ? "#7ac789" : "#e07a7a"
-        ]));
+    if (wNet) {
+        rows.splice(2, 0, [
+            "Водопровод: зд. " + wNet.suppliedBuildings.size + "/" + buildings.length + " · труб " + wNet.connectedPipes.size + "/" + pipes.length,
+            wNet.connectedPipes.size > 0 ? "#7ac789" : "#e07a7a"
+        ]);
     }
-
-    const W = detailed ? 236 : 166;
-    const colW = detailed ? 108 : 142;
-    const rowH = 17;
-    const padX = 11;
+    names.forEach((n, i) => rows.push([
+        n + ": " + s.have[i] + "/" + s.need[i],
+        s.have[i] >= s.need[i] ? "#7ac789" : "#e07a7a"
+    ]));
+    const W = 236, colW = 108, rowH = 17, padX = 12;
     const placed = [];
     let col = 0, y = 0;
-
     ctx.save();
     ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
-    if (!detailed) {
-        rows.forEach((r, idx) => {
-            placed.push({ r, x: 0, y: idx, wide: true });
-        });
-        y = rows.length;
-    } else {
-        rows.forEach(r => {
-            const wide = ctx.measureText(r[0]).width > colW - 14;
-            if (wide) { if (col === 1) { col = 0; y++; } placed.push({ r, x: 0, y, wide: true }); y++; }
-            else { placed.push({ r, x: col, y, wide: false }); if (col === 1) { col = 0; y++; } else col = 1; }
-        });
-        if (col === 1) y++;
-    }
-
-    const H = y * rowH + 26;
+    rows.forEach(r => {
+        const wide = ctx.measureText(r[0]).width > colW - 14;
+        if (wide) { if (col === 1) { col = 0; y++; } placed.push({ r, x: 0, y, wide: true }); y++; }
+        else { placed.push({ r, x: col, y, wide: false }); if (col === 1) { col = 0; y++; } else col = 1; }
+    });
+    if (col === 1) y++;
+    const H = y * rowH + 28;
     ctx.shadowColor = "rgba(0,0,0,0.35)";
     ctx.shadowBlur = 10;
     ctx.fillStyle = "rgba(18, 19, 23, 0.84)";
     ctx.strokeStyle = "rgba(110, 118, 132, 0.45)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(8, topY, W, H, 10); else ctx.rect(8, topY, W, H);
+    if (ctx.roundRect) ctx.roundRect(8, 8, W, H, 10); else ctx.rect(8, 8, W, H);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.stroke();
-
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = "800 9.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#7e8594";
-    ctx.fillText(detailed ? "ОСМОТР ГОРОДА" : "ЛЮДИ И МЕСТА", 8 + padX, topY + 12);
-
+    ctx.fillText("СВОДКА ГОРОДА", 8 + padX, 8 + 13);
     ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
     placed.forEach(p => {
-        const py = topY + 28 + p.y * rowH;
+        const py = 8 + 30 + p.y * rowH;
         const px = 8 + padX + p.x * colW;
         ctx.fillStyle = p.r[1];
         ctx.beginPath();
@@ -189,29 +142,6 @@ function drawHud() {
         ctx.fillText(p.r[0], px + 10, py);
     });
     ctx.restore();
-}
-
-function layoutTopToolbars() {
-    const subBars = [
-        "filterbar", "roadbar", "railbar", "utilbar", "srvbar",
-        "terrbar", "parkbar", "portbar", "resbar", "buildbar"
-    ];
-
-    subBars.forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.style.flexWrap = "wrap";
-        el.style.maxWidth = "100%";
-        el.style.boxSizing = "border-box";
-        el.style.overflow = "visible";
-        el.style.height = "auto";
-        el.style.maxHeight = "none";
-        if (el.parentElement) {
-            el.parentElement.style.overflow = "visible";
-            el.parentElement.style.height = "auto";
-            el.parentElement.style.maxHeight = "none";
-        }
-    });
 }
 
 function renderCalendarModal() {
@@ -292,7 +222,6 @@ function updateSimBar() {
         dEl.textContent = "📅 " + dt.dayOfMonth + " " + dt.monthShort + " Г" + dt.year + " · Д." + dt.totalDays;
     }
     if (hEl) hEl.textContent = mapWidth + "×" + mapHeight;
-    layoutTopToolbars();
 }
 
 // ======================================
@@ -323,7 +252,6 @@ document.querySelectorAll("[data-tool]").forEach(button => {
         if (selectedTool === "services") {
             fillSrvBar();
         }
-        layoutTopToolbars();
         render();
         if (["res", "com", "ind"].includes(selectedTool)) {
             buildingCat = selectedTool;
@@ -333,7 +261,6 @@ document.querySelectorAll("[data-tool]").forEach(button => {
             .forEach(b => b.classList.remove("active"));
         button.classList.add("active");
         syncQuickRotate();
-        layoutTopToolbars();
     });
 });
 
@@ -633,7 +560,6 @@ function fillBuildBar() {
 
         buildbar.appendChild(button);
     });
-    layoutTopToolbars();
 }
 
 function fillSrvBar() {
@@ -677,7 +603,6 @@ function fillSrvBar() {
         });
         srvbar.appendChild(b);
     });
-    layoutTopToolbars();
 }
 
 function selectActive(barId, id) {
@@ -727,7 +652,6 @@ function fillRoadBar() {
         fillRoadBar();
     });
     roadbar.appendChild(bParkLot);
-    layoutTopToolbars();
 }
 
 fillRoadBar();
@@ -774,7 +698,6 @@ function fillRailBar() {
 
     rotate3.classList.toggle("active", buildingRotated);
     railbar.appendChild(rotate3);
-    layoutTopToolbars();
 }
 
 fillRailBar();
@@ -834,7 +757,6 @@ function buildTerrBar() {
     });
     wrap.appendChild(slider);
     terrbar.appendChild(wrap);
-    layoutTopToolbars();
 }
 
 buildTerrBar();
@@ -933,7 +855,6 @@ function fillResBar() {
             };
             resbar.appendChild(b);
         });
-        layoutTopToolbars();
         return;
     }
 
@@ -987,7 +908,6 @@ function fillResBar() {
 
     applyRotationState();
     resbar.appendChild(rotate5);
-    layoutTopToolbars();
 }
 
 fillResBar();
@@ -999,10 +919,7 @@ function fillFilterBar() {
     filterbar.innerHTML = "";
     FILTER_DEFS.forEach(f => {
         const b = document.createElement("button");
-        b.type = "button";
-        b.dataset.filter = f.id;
         b.textContent = f.label;
-        b.style.flexShrink = "0";
         if (activeFilter === f.id) b.classList.add("active");
         b.onclick = () => {
             activeFilter = f.id;
@@ -1015,17 +932,14 @@ function fillFilterBar() {
         };
         filterbar.appendChild(b);
     });
-    layoutTopToolbars();
 }
 
 fillFilterBar();
-window.addEventListener("resize", layoutTopToolbars);
 
 window.showToast = showToast;
 window.renderMarketModal = renderMarketModal;
 window.drawNeeds = drawNeeds;
 window.drawHud = drawHud;
-window.layoutTopToolbars = layoutTopToolbars;
 window.renderCalendarModal = renderCalendarModal;
 window.updateSimBar = updateSimBar;
 window.fillBuildBar = fillBuildBar;
