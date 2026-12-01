@@ -519,17 +519,42 @@ function getShapePolygonPoints(r, shape, rotated) {
     ];
 }
 
+function resolveBuildingTypeKey(lot) {
+    if (!lot || typeof lot !== "object") return null;
+    const candidates = [lot.type, lot.kind, lot.bType, lot.buildingType, lot.building, lot.id];
+    const map = (typeof buildingTypes === "object" && buildingTypes)
+        ? buildingTypes
+        : (typeof window !== "undefined" && window.buildingTypes ? window.buildingTypes : null);
+    if (!map) return null;
+    for (const c of candidates) {
+        if (typeof c === "string" && c in map) return c;
+    }
+    return null;
+}
+
 function getLotPolygonPoints(lot) {
     if (!lot || typeof lot !== "object") return [];
-    const bType = (lot.type && typeof buildingTypes === "object" && buildingTypes[lot.type])
-        ? buildingTypes[lot.type]
-        : null;
-    const shape = lot.shape || (bType && bType.shape) || "rect";
-    const rotated = Boolean(lot.rotated);
-    if (!Number.isFinite(lot.x0) || !Number.isFinite(lot.y0) || !Number.isFinite(lot.x1) || !Number.isFinite(lot.y1)) {
+    const map = (typeof buildingTypes === "object" && buildingTypes)
+        ? buildingTypes
+        : (typeof window !== "undefined" && window.buildingTypes ? window.buildingTypes : null);
+    const key = resolveBuildingTypeKey(lot);
+    const bType = key && map ? map[key] : null;
+    const shape = lot.shape || lot.bShape || (bType && bType.shape) || "rect";
+    const rotated = Boolean(lot.rotated ?? lot.rot ?? lot.flip);
+    let x0 = lot.x0, y0 = lot.y0, x1 = lot.x1, y1 = lot.y1;
+    if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
+        const cx = Number.isFinite(lot.cx) ? lot.cx : (Number.isFinite(lot.x) ? lot.x : NaN);
+        const cy = Number.isFinite(lot.cy) ? lot.cy : (Number.isFinite(lot.y) ? lot.y : NaN);
+        const w = Number.isFinite(lot.w) ? lot.w : (bType && Number.isFinite(bType.w) ? bType.w : NaN);
+        const h = Number.isFinite(lot.h) ? lot.h : (bType && Number.isFinite(bType.h) ? bType.h : NaN);
+        if (Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(w) && Number.isFinite(h)) {
+            x0 = cx - w / 2; y0 = cy - h / 2; x1 = cx + w / 2; y1 = cy + h / 2;
+        }
+    }
+    if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
         return [];
     }
-    return getShapePolygonPoints(lot, shape, rotated);
+    return getShapePolygonPoints({ x0, y0, x1, y1 }, shape, rotated);
 }
 
 window.shapePath = shapePath;
