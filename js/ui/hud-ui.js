@@ -197,55 +197,19 @@ function layoutTopToolbars() {
         "terrbar", "parkbar", "portbar", "resbar", "buildbar"
     ];
 
-    // Приводим все панели к нормальному блочному/flex-потоку без наслоения и обрезки
     subBars.forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.style.position = "relative";
-        el.style.top = "auto";
-        el.style.left = "auto";
-        el.style.right = "auto";
-        el.style.bottom = "auto";
-        el.style.transform = "none";
-        el.style.zIndex = "20";
-        el.style.display = el.classList.contains("hidden") ? "none" : "flex";
         el.style.flexWrap = "wrap";
-        el.style.alignItems = "center";
-        el.style.gap = "5px";
         el.style.maxWidth = "100%";
         el.style.boxSizing = "border-box";
         el.style.overflow = "visible";
         el.style.height = "auto";
         el.style.maxHeight = "none";
-        el.style.marginTop = "4px";
-    });
-
-    // Если видимые верхние панели находятся в одном контейнере, сдвигаем последующие ниже предыдущих
-    subBars.forEach(id => {
-        const el = document.getElementById(id);
-        if (!el || el.classList.contains("hidden")) return;
-        const parent = el.parentElement;
-        if (!parent) return;
-        parent.style.overflow = "visible";
-        parent.style.height = "auto";
-        parent.style.maxHeight = "none";
-
-        let prevBottom = 0;
-        Array.from(parent.children).forEach(child => {
-            if (child === el) return;
-            if (child.classList && child.classList.contains("hidden")) return;
-            const cs = getComputedStyle(child);
-            if (cs.display === "none" || cs.visibility === "hidden") return;
-            const r = child.getBoundingClientRect();
-            if (r.height > 0 && r.bottom > prevBottom && r.bottom < window.innerHeight * 0.65) {
-                prevBottom = r.bottom;
-            }
-        });
-
-        const curRect = el.getBoundingClientRect();
-        if (prevBottom > 0 && curRect.top < prevBottom + 4) {
-            const delta = Math.ceil(prevBottom + 4 - curRect.top);
-            el.style.marginTop = (parseFloat(el.style.marginTop) || 4) + delta + "px";
+        if (el.parentElement) {
+            el.parentElement.style.overflow = "visible";
+            el.parentElement.style.height = "auto";
+            el.parentElement.style.maxHeight = "none";
         }
     });
 }
