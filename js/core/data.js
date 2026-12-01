@@ -422,7 +422,119 @@ window.PORT_ITEMS = PORT_ITEMS;
 window.srvKinds = srvKinds;
 window.roadNames = roadNames;
 window.FILTER_DEFS = FILTER_DEFS;
+
+function getShapePolygonPoints(r, shape, rotated) {
+    if (!r || !Number.isFinite(r.x0) || !Number.isFinite(r.y0) || !Number.isFinite(r.x1) || !Number.isFinite(r.y1)) {
+        return [];
+    }
+    const w = r.x1 - r.x0, h = r.y1 - r.y0;
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    if (shape === "circle") {
+        const pts = [];
+        const n = 20;
+        for (let i = 0; i < n; i++) {
+            const a = (i * Math.PI * 2) / n;
+            pts.push({ x: cx + Math.cos(a) * (w / 2), y: cy + Math.sin(a) * (h / 2) });
+        }
+        return pts;
+    }
+    if (shape === "pill") {
+        const rad = Math.min(w, h) * 0.36;
+        const pts = [];
+        const steps = 6;
+        const corners = [
+            { x: r.x1 - rad, y: r.y0 + rad, start: -Math.PI / 2, end: 0 },
+            { x: r.x1 - rad, y: r.y1 - rad, start: 0, end: Math.PI / 2 },
+            { x: r.x0 + rad, y: r.y1 - rad, start: Math.PI / 2, end: Math.PI },
+            { x: r.x0 + rad, y: r.y0 + rad, start: Math.PI, end: Math.PI * 1.5 }
+        ];
+        for (const c of corners) {
+            for (let i = 0; i <= steps; i++) {
+                const a = c.start + ((c.end - c.start) * i) / steps;
+                pts.push({ x: c.x + Math.cos(a) * rad, y: c.y + Math.sin(a) * rad });
+            }
+        }
+        return pts;
+    }
+    if (shape === "diag_panel") {
+        const rx = w * 0.56;
+        const ry = Math.min(h * 0.34, w * 0.16);
+        return [
+            { x: cx, y: cy - ry },
+            { x: cx + rx, y: cy },
+            { x: cx, y: cy + ry },
+            { x: cx - rx, y: cy }
+        ];
+    }
+    if (shape === "diamond") {
+        return [
+            { x: cx, y: r.y0 },
+            { x: r.x1, y: cy },
+            { x: cx, y: r.y1 },
+            { x: r.x0, y: cy }
+        ];
+    }
+    if (shape === "triangle") {
+        const raw = rotated
+            ? [[r.x0, r.y0], [r.x1, cy], [r.x0, r.y1]]
+            : [[cx, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+        return raw.map(([px, py]) => ({ x: px, y: py }));
+    }
+    if (shape === "hex" || shape === "oct") {
+        const n = shape === "hex" ? 6 : 8;
+        const off = shape === "hex" ? 0 : Math.PI / 8;
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+            const a = off + (i * Math.PI * 2) / n;
+            pts.push({ x: cx + Math.cos(a) * (w / 2), y: cy + Math.sin(a) * (h / 2) });
+        }
+        return pts;
+    }
+    if (shape === "L") {
+        const armX = 0.46, armY = 0.46;
+        const p = rotated
+            ? [[0, 0], [1, 0], [1, armY], [armX, armY], [armX, 1], [0, 1]]
+            : [[0, 0], [armX, 0], [armX, 1 - armY], [1, 1 - armY], [1, 1], [0, 1]];
+        return p.map(([u, v]) => ({ x: r.x0 + u * w, y: r.y0 + v * h }));
+    }
+    if (shape === "U") {
+        const p = rotated
+            ? [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0.72], [0.65, 0.72], [0.65, 0.28], [0, 0.28]]
+            : [[0, 0], [0.28, 0], [0.28, 0.65], [0.72, 0.65], [0.72, 0], [1, 0], [1, 1], [0, 1]];
+        return p.map(([u, v]) => ({ x: r.x0 + u * w, y: r.y0 + v * h }));
+    }
+    if (shape === "cross") {
+        const a = 0.28, b = 0.72;
+        const p = [
+            [a, 0], [b, 0], [b, a], [1, a], [1, b], [b, b],
+            [b, 1], [a, 1], [a, b], [0, b], [0, a], [a, a]
+        ];
+        return p.map(([u, v]) => ({ x: r.x0 + u * w, y: r.y0 + v * h }));
+    }
+    return [
+        { x: r.x0, y: r.y0 },
+        { x: r.x1, y: r.y0 },
+        { x: r.x1, y: r.y1 },
+        { x: r.x0, y: r.y1 }
+    ];
+}
+
+function getLotPolygonPoints(lot) {
+    if (!lot || typeof lot !== "object") return [];
+    const bType = (lot.type && typeof buildingTypes === "object" && buildingTypes[lot.type])
+        ? buildingTypes[lot.type]
+        : null;
+    const shape = lot.shape || (bType && bType.shape) || "rect";
+    const rotated = Boolean(lot.rotated);
+    if (!Number.isFinite(lot.x0) || !Number.isFinite(lot.y0) || !Number.isFinite(lot.x1) || !Number.isFinite(lot.y1)) {
+        return [];
+    }
+    return getShapePolygonPoints(lot, shape, rotated);
+}
+
 window.shapePath = shapePath;
+window.getShapePolygonPoints = getShapePolygonPoints;
+window.getLotPolygonPoints = getLotPolygonPoints;
 window.typeArea = typeArea;
 
 export {
@@ -438,5 +550,7 @@ export {
     roadNames,
     FILTER_DEFS,
     shapePath,
+    getShapePolygonPoints,
+    getLotPolygonPoints,
     typeArea
 };
