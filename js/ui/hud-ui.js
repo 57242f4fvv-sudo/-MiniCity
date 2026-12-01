@@ -80,60 +80,97 @@ function drawNeeds(r, b) {
     }
 }
 
+function isCityInspectionActive() {
+    return Boolean(window.cityInspectMode) || activeFilter === "inspect";
+}
+
+function getHudTopOffset() {
+    const hdr = document.querySelector("header, #hdr, .topbar, .top-bar");
+    if (!hdr) return 8;
+    const rect = hdr.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > 0 && rect.bottom < 140) {
+        return Math.round(rect.bottom + 8);
+    }
+    return 8;
+}
+
 function drawHud() {
     if (!hudVisible) return;
     const s = cityStats();
-    const names = ["Свет", "Вода", "Мусор", "Уют"];
-    const wNet = (activeFilter === "water" || activeFilter === "pipes") ? computeWaterNetwork() : null;
+    const detailed = isCityInspectionActive();
+    const topY = getHudTopOffset();
+
     const rows = [
         ["Жителей: " + s.pop, "#eceef2"],
-        ["Раб. мест: " + s.jobs, "#e2c778"],
-        ["Скорая: " + s.srvHave.med + "/" + s.srvNeed.med, s.srvHave.med >= s.srvNeed.med ? "#7ac789" : "#e07a7a"],
-        ["Пожарн.: " + s.srvHave.fire + "/" + s.srvNeed.fire, s.srvHave.fire >= s.srvNeed.fire ? "#7ac789" : "#e07a7a"],
-        ["Милиция: " + s.srvHave.police + "/" + s.srvNeed.police, s.srvHave.police >= s.srvNeed.police ? "#7ac789" : "#e07a7a"],
-        ["Сырьё скл.: " + Math.round(totalRawStock()) + " · Слитки: " + Math.round(totalIngotStock()), "#d8c38a"],
-        ["Выручка рынка: $" + Math.round(totalMarketSales), "#8cc8ff"]
+        ["Раб. мест: " + s.jobs, "#e2c778"]
     ];
-    if (wNet) {
-        rows.splice(2, 0, [
-            "Водопровод: зд. " + wNet.suppliedBuildings.size + "/" + buildings.length + " · труб " + wNet.connectedPipes.size + "/" + pipes.length,
-            wNet.connectedPipes.size > 0 ? "#7ac789" : "#e07a7a"
-        ]);
+
+    if (detailed) {
+        const names = ["Свет", "Вода", "Мусор", "Уют"];
+        const wNet = (activeFilter === "water" || activeFilter === "pipes") ? computeWaterNetwork() : null;
+        rows.push(
+            ["Скорая: " + s.srvHave.med + "/" + s.srvNeed.med, s.srvHave.med >= s.srvNeed.med ? "#7ac789" : "#e07a7a"],
+            ["Пожарн.: " + s.srvHave.fire + "/" + s.srvNeed.fire, s.srvHave.fire >= s.srvNeed.fire ? "#7ac789" : "#e07a7a"],
+            ["Милиция: " + s.srvHave.police + "/" + s.srvNeed.police, s.srvHave.police >= s.srvNeed.police ? "#7ac789" : "#e07a7a"],
+            ["Сырьё скл.: " + Math.round(totalRawStock()) + " · Слитки: " + Math.round(totalIngotStock()), "#d8c38a"],
+            ["Выручка рынка: $" + Math.round(totalMarketSales), "#8cc8ff"]
+        );
+        if (wNet) {
+            rows.splice(2, 0, [
+                "Водопровод: зд. " + wNet.suppliedBuildings.size + "/" + buildings.length + " · труб " + wNet.connectedPipes.size + "/" + pipes.length,
+                wNet.connectedPipes.size > 0 ? "#7ac789" : "#e07a7a"
+            ]);
+        }
+        names.forEach((n, i) => rows.push([
+            n + ": " + s.have[i] + "/" + s.need[i],
+            s.have[i] >= s.need[i] ? "#7ac789" : "#e07a7a"
+        ]));
     }
-    names.forEach((n, i) => rows.push([
-        n + ": " + s.have[i] + "/" + s.need[i],
-        s.have[i] >= s.need[i] ? "#7ac789" : "#e07a7a"
-    ]));
-    const W = 236, colW = 108, rowH = 17, padX = 12;
+
+    const W = detailed ? 236 : 168;
+    const colW = detailed ? 108 : 144;
+    const rowH = 17;
+    const padX = 11;
     const placed = [];
     let col = 0, y = 0;
+
     ctx.save();
     ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
-    rows.forEach(r => {
-        const wide = ctx.measureText(r[0]).width > colW - 14;
-        if (wide) { if (col === 1) { col = 0; y++; } placed.push({ r, x: 0, y, wide: true }); y++; }
-        else { placed.push({ r, x: col, y, wide: false }); if (col === 1) { col = 0; y++; } else col = 1; }
-    });
-    if (col === 1) y++;
-    const H = y * rowH + 28;
+    if (!detailed) {
+        rows.forEach((r, idx) => {
+            placed.push({ r, x: 0, y: idx, wide: true });
+        });
+        y = rows.length;
+    } else {
+        rows.forEach(r => {
+            const wide = ctx.measureText(r[0]).width > colW - 14;
+            if (wide) { if (col === 1) { col = 0; y++; } placed.push({ r, x: 0, y, wide: true }); y++; }
+            else { placed.push({ r, x: col, y, wide: false }); if (col === 1) { col = 0; y++; } else col = 1; }
+        });
+        if (col === 1) y++;
+    }
+
+    const H = y * rowH + 26;
     ctx.shadowColor = "rgba(0,0,0,0.35)";
     ctx.shadowBlur = 10;
     ctx.fillStyle = "rgba(18, 19, 23, 0.84)";
     ctx.strokeStyle = "rgba(110, 118, 132, 0.45)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(8, 8, W, H, 10); else ctx.rect(8, 8, W, H);
+    if (ctx.roundRect) ctx.roundRect(8, topY, W, H, 10); else ctx.rect(8, topY, W, H);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.stroke();
+
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = "800 9.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
     ctx.fillStyle = "#7e8594";
-    ctx.fillText("СВОДКА ГОРОДА", 8 + padX, 8 + 13);
+    ctx.fillText(detailed ? "ОСМОТР ГОРОДА" : "ЛЮДИ И МЕСТА", 8 + padX, topY + 12);
+
     ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
     placed.forEach(p => {
-        const py = 8 + 30 + p.y * rowH;
+        const py = topY + 28 + p.y * rowH;
         const px = 8 + padX + p.x * colW;
         ctx.fillStyle = p.r[1];
         ctx.beginPath();
@@ -718,9 +755,13 @@ Object.entries(buildingTypes).forEach(([id, t]) => {
     b.dataset.building = id;
     b.textContent = t.name + " ($" + t.cost + ")";
     b.style.borderLeft = "4px solid " + t.roof;
-    b.addEventListener("click", () => selectActive("utilbar", id));
+    addEventListenerToUtil(b, id);
     utilbar.appendChild(b);
 });
+
+function addEventListenerToUtil(b, id) {
+    b.addEventListener("click", () => selectActive("utilbar", id));
+}
 
 const terrbar = document.getElementById("terrbar");
 
@@ -914,12 +955,30 @@ fillResBar();
 
 const filterbar = document.getElementById("filterbar");
 
+function ensureFilterBarLayout() {
+    if (!filterbar) return;
+    filterbar.style.display = "flex";
+    filterbar.style.flexWrap = "wrap";
+    filterbar.style.alignItems = "center";
+    filterbar.style.gap = "6px";
+    filterbar.style.maxWidth = "100%";
+    filterbar.style.overflow = "visible";
+    if (filterbar.parentElement) {
+        filterbar.parentElement.style.overflow = "visible";
+        filterbar.parentElement.style.maxHeight = "none";
+    }
+}
+
 function fillFilterBar() {
     if (!filterbar) return;
+    ensureFilterBarLayout();
     filterbar.innerHTML = "";
     FILTER_DEFS.forEach(f => {
         const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.filter = f.id;
         b.textContent = f.label;
+        b.style.flexShrink = "0";
         if (activeFilter === f.id) b.classList.add("active");
         b.onclick = () => {
             activeFilter = f.id;
