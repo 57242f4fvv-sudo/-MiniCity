@@ -12,20 +12,20 @@ function drawFilterOverlay(width, height) {
         ctx.fillStyle = "rgba(220, 38, 38, 0.34)";
         ctx.fillRect(0, 0, mapWidth * CELL, mapHeight * CELL);
 
-        {
-            const g = ensureTerrainGrid();
-            const cs = g.cellSize;
-            const c0 = Math.max(0, Math.floor(view.x0 / cs) - 1);
-            const c1 = Math.min(g.cols - 1, Math.ceil(view.x1 / cs) + 1);
-            const r0 = Math.max(0, Math.floor(view.y0 / cs) - 1);
-            const r1 = Math.min(g.rows - 1, Math.ceil(view.y1 / cs) + 1);
+        for (const s of terr) {
+            if (s.kind !== "water" || !s.pts || s.pts.length === 0) continue;
+            ctx.strokeStyle = "rgba(34, 197, 94, 0.68)";
             ctx.fillStyle = "rgba(34, 197, 94, 0.68)";
-            for (let row = r0; row <= r1; row++) {
-                for (let col = c0; col <= c1; col++) {
-                    if (g.data[row * g.cols + col] === 1) {
-                        ctx.fillRect(col * cs, row * cs, cs + 0.25, cs + 0.25);
-                    }
-                }
+            ctx.lineWidth = Math.max(s.r * 2 + 6, 4 / zoom);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            if (s.pts.length === 1) {
+                ctx.beginPath();
+                ctx.arc(s.pts[0].x, s.pts[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                tracePath(s.pts);
+                ctx.stroke();
             }
         }
 
@@ -91,9 +91,102 @@ function drawFilterOverlay(width, height) {
 // 8.46 ЛАНДШАФТ И ПАРКИ
 // ======================================
 
+function strokeTerr(s, w, color, dash) {
+    if (s.x1 < view.x0 || s.x0 > view.x1 || s.y1 < view.y0 || s.y0 > view.y1) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = Math.max(w, 2.5 / zoom);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (dash) ctx.setLineDash(dash);
+    if (s.pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(s.pts[0].x, s.pts[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+    }
+    tracePath(s.pts);
+    ctx.stroke();
+    ctx.restore();
+}
 
+function drawBeachDetails(s) {
+    if (s.x1 < view.x0 || s.x0 > view.x1 || s.y1 < view.y0 || s.y0 > view.y1) return;
+    strokeTerr(s, s.r * 1.15, "#b8a06a");
+    if (zoom < 0.45) return;
+    const p = s.pts;
+    for (let i = 0; i < p.length - 1; i++) {
+        const a = p[i], b = p[i + 1];
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+        if (segLen < 12) continue;
+        const nx = -(b.y - a.y) / segLen;
+        const ny = (b.x - a.x) / segLen;
+        const steps = Math.floor(segLen / 18);
+        for (let k = 1; k <= steps; k++) {
+            const t = k / (steps + 1);
+            const px = a.x + (b.x - a.x) * t;
+            const py = a.y + (b.y - a.y) * t;
+            const side = ((i + k) % 2 === 0 ? 1 : -1);
+            const ox = px + nx * side * (s.r * 0.35);
+            const oy = py + ny * side * (s.r * 0.35);
+            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.beginPath();
+            ctx.arc(ox, oy, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+            if (k % 2 === 0) {
+                ctx.fillStyle = (i + k) % 4 === 0 ? "#b84a4e" : "#386fa4";
+                ctx.beginPath();
+                ctx.arc(ox + nx * side * 3, oy + ny * side * 3, 3.4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+}
 
+function drawWaterShimmers(s) {
+    if (s.x1 < view.x0 || s.x0 > view.x1 || s.y1 < view.y0 || s.y0 > view.y1) return;
+    if (zoom < 0.35 || !s.pts || s.pts.length < 2) return;
+    const tNow = (typeof performance !== "undefined" ? performance.now() : 0) * 0.0012;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 0; i < s.pts.length - 1; i++) {
+        const a = s.pts[i], b = s.pts[i + 1];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 16) continue;
+        const tx = dx / len, ty = dy / len;
+        const nx = -ty, ny = tx;
+        const steps = Math.min(4, Math.floor(len / 28));
+        for (let k = 1; k <= steps; k++) {
+            const u = k / (steps + 1);
+            const wave = Math.sin(tNow + i * 0.85 + k * 1.7) * (s.r * 0.26);
+            const cx = a.x + dx * u + nx * wave;
+            const cy = a.y + dy * u + ny * wave;
+            const hl = Math.min(11, Math.max(4.5, s.r * 0.42));
+            ctx.strokeStyle = "rgba(186, 230, 253, 0.24)";
+            ctx.lineWidth = Math.max(1.1, 1.4 / zoom);
+            ctx.beginPath();
+            ctx.moveTo(cx - tx * hl, cy - ty * hl);
+            ctx.lineTo(cx + tx * hl, cy + ty * hl);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
 
+function drawTerrain() {
+    terr.forEach(s => { if (s.kind === "sand") strokeTerr(s, s.r * 2 + 4, "#c8b37e"); });
+    terr.forEach(s => { if (s.kind === "beach") strokeTerr(s, s.r * 2 + 2, "#d4be87"); });
+    terr.forEach(s => { if (s.kind === "beach") drawBeachDetails(s); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2 + 10, "#cbb57c"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2 + 3, "#67b7e3"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, s.r * 2, "#3b8ec2"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, Math.max(4, s.r * 1.45), "#266c9e"); });
+    terr.forEach(s => { if (s.kind === "water") strokeTerr(s, Math.max(2, s.r * 0.82), "#18466b"); });
+    terr.forEach(s => { if (s.kind === "water") drawWaterShimmers(s); });
+}
 
 function isPointNearWaterOrBeach(x, y, extraPad = 6) {
     if (!Array.isArray(terr)) return false;
@@ -109,189 +202,6 @@ function isPointNearWaterOrBeach(x, y, extraPad = 6) {
         }
     }
     return false;
-}
-
-
-// ======================================
-// ПИКСЕЛЬНАЯ / КЛЕТОЧНАЯ СЕТКА ЛАНДШАФТА (ВОДА, СУША, ПЕСОК, ПЛЯЖ)
-// ======================================
-const TERRAIN_CELL_SIZE = 8; // 1 независимая ячейка ландшафта (в мировых координатах)
-window.TERRAIN_CELL_SIZE = TERRAIN_CELL_SIZE;
-
-function ensureTerrainGrid() {
-    const W = (typeof mapWidth === "number" ? mapWidth : 100) * (typeof CELL === "number" ? CELL : 24);
-    const H = (typeof mapHeight === "number" ? mapHeight : 100) * (typeof CELL === "number" ? CELL : 24);
-    const cols = Math.max(1, Math.ceil(W / TERRAIN_CELL_SIZE));
-    const rows = Math.max(1, Math.ceil(H / TERRAIN_CELL_SIZE));
-
-    if (!window.terrainGrid || window.terrainGrid.cols !== cols || window.terrainGrid.rows !== rows) {
-        window.terrainGrid = {
-            cols,
-            rows,
-            cellSize: TERRAIN_CELL_SIZE,
-            // 0 = суша/трава, 1 = вода, 2 = песок, 3 = пляж
-            data: new Uint8Array(cols * rows)
-        };
-        if (Array.isArray(typeof terr !== "undefined" ? terr : window.terr)) {
-            const list = typeof terr !== "undefined" ? terr : window.terr;
-            if (list.length > 0) {
-                rasterizeStrokesToGrid(list);
-            }
-        }
-    }
-    return window.terrainGrid;
-}
-
-function kindToCode(kind) {
-    if (kind === "water") return 1;
-    if (kind === "sand") return 2;
-    if (kind === "beach") return 3;
-    return 0;
-}
-
-function rasterizeStrokesToGrid(strokes) {
-    const g = ensureTerrainGrid();
-    g.data.fill(0);
-    if (!Array.isArray(strokes)) return g;
-
-    const order = ["sand", "beach", "water"];
-    for (const targetKind of order) {
-        const code = kindToCode(targetKind);
-        for (const s of strokes) {
-            if (!s || s.kind !== targetKind || !Array.isArray(s.pts) || s.pts.length === 0) continue;
-            const rad = s.r || 12;
-            const c0 = Math.max(0, Math.floor((s.x0 - rad) / g.cellSize));
-            const c1 = Math.min(g.cols - 1, Math.ceil((s.x1 + rad) / g.cellSize));
-            const r0 = Math.max(0, Math.floor((s.y0 - rad) / g.cellSize));
-            const r1 = Math.min(g.rows - 1, Math.ceil((s.y1 + rad) / g.cellSize));
-
-            for (let row = r0; row <= r1; row++) {
-                const py = (row + 0.5) * g.cellSize;
-                for (let col = c0; col <= c1; col++) {
-                    const px = (col + 0.5) * g.cellSize;
-                    let hit = false;
-                    if (s.pts.length === 1) {
-                        hit = Math.hypot(px - s.pts[0].x, py - s.pts[0].y) <= rad;
-                    } else {
-                        for (let i = 0; i < s.pts.length - 1; i++) {
-                            if (distanceToSegment({ x: px, y: py }, s.pts[i], s.pts[i + 1]) <= rad) {
-                                hit = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (hit) {
-                        g.data[row * g.cols + col] = code;
-                    }
-                }
-            }
-        }
-    }
-    return g;
-}
-
-function paintTerrainBrush(pt, radius, kind) {
-    const g = ensureTerrainGrid();
-    const rad = Math.max(g.cellSize * 0.5, Number(radius) || 16);
-    const code = kind === "land" ? 0 : kindToCode(kind);
-
-    const c0 = Math.max(0, Math.floor((pt.x - rad) / g.cellSize));
-    const c1 = Math.min(g.cols - 1, Math.floor((pt.x + rad) / g.cellSize));
-    const r0 = Math.max(0, Math.floor((pt.y - rad) / g.cellSize));
-    const r1 = Math.min(g.rows - 1, Math.floor((pt.y + rad) / g.cellSize));
-
-    let changed = false;
-    for (let row = r0; row <= r1; row++) {
-        const py = (row + 0.5) * g.cellSize;
-        for (let col = c0; col <= c1; col++) {
-            const px = (col + 0.5) * g.cellSize;
-            if (Math.hypot(px - pt.x, py - pt.y) <= rad) {
-                const idx = row * g.cols + col;
-                if (g.data[idx] !== code) {
-                    g.data[idx] = code;
-                    changed = true;
-                }
-            }
-        }
-    }
-    return changed;
-}
-
-function fillLandAt(pt, r) {
-    return paintTerrainBrush(pt, r, "land");
-}
-
-function eraseTerrain(point) {
-    const rad = Math.max(TERRAIN_CELL_SIZE, (typeof brushRadius === "number" ? brushRadius : 16) * 0.75);
-    removeWorldTreesAt(point, rad);
-    for (let i = greens.length - 1; i >= 0; i--) {
-        const g = greens[i];
-        if (point.x >= g.x0 && point.x <= g.x1 && point.y >= g.y0 && point.y <= g.y1) {
-            greens.splice(i, 1);
-            return;
-        }
-    }
-    paintTerrainBrush(point, rad, "land");
-}
-
-function hitsWater(r) {
-    const g = ensureTerrainGrid();
-    const c0 = Math.max(0, Math.floor(r.x0 / g.cellSize));
-    const c1 = Math.min(g.cols - 1, Math.floor(r.x1 / g.cellSize));
-    const r0 = Math.max(0, Math.floor(r.y0 / g.cellSize));
-    const r1 = Math.min(g.rows - 1, Math.floor(r.y1 / g.cellSize));
-
-    for (let row = r0; row <= r1; row++) {
-        for (let col = c0; col <= c1; col++) {
-            if (g.data[row * g.cols + col] === 1) return true;
-        }
-    }
-    return false;
-}
-
-function isPointNearWaterOrBeach(x, y, extraPad = 6) {
-    const g = ensureTerrainGrid();
-    const pad = Math.max(g.cellSize, extraPad);
-    const c0 = Math.max(0, Math.floor((x - pad) / g.cellSize));
-    const c1 = Math.min(g.cols - 1, Math.floor((x + pad) / g.cellSize));
-    const r0 = Math.max(0, Math.floor((y - pad) / g.cellSize));
-    const r1 = Math.min(g.rows - 1, Math.floor((y + pad) / g.cellSize));
-
-    for (let row = r0; row <= r1; row++) {
-        const py = (row + 0.5) * g.cellSize;
-        for (let col = c0; col <= c1; col++) {
-            const v = g.data[row * g.cols + col];
-            if (v === 0) continue;
-            const px = (col + 0.5) * g.cellSize;
-            if (Math.hypot(px - x, py - y) <= pad) return true;
-        }
-    }
-    return false;
-}
-
-function drawTerrain() {
-    const g = ensureTerrainGrid();
-    const cs = g.cellSize;
-    const c0 = Math.max(0, Math.floor(view.x0 / cs) - 1);
-    const c1 = Math.min(g.cols - 1, Math.ceil(view.x1 / cs) + 1);
-    const r0 = Math.max(0, Math.floor(view.y0 / cs) - 1);
-    const r1 = Math.min(g.rows - 1, Math.ceil(view.y1 / cs) + 1);
-
-    ctx.save();
-    // Рисуем независимые пиксели/ячейки: 2 = песок, 3 = пляж, 1 = вода одним ровным цветом
-    for (let row = r0; row <= r1; row++) {
-        const y = row * cs;
-        for (let col = c0; col <= c1; col++) {
-            const v = g.data[row * g.cols + col];
-            if (v === 0) continue;
-            const x = col * cs;
-            if (v === 1) ctx.fillStyle = "#2d78ad";
-            else if (v === 2) ctx.fillStyle = "#c2ab74";
-            else if (v === 3) ctx.fillStyle = "#ccb67e";
-            ctx.fillRect(x, y, cs + 0.25, cs + 0.25);
-        }
-    }
-    ctx.restore();
 }
 
 function buildWorldTrees(W, H, biome, seedNum, roughLvl) {
@@ -358,59 +268,6 @@ function buildWorldTrees(W, H, biome, seedNum, roughLvl) {
     return list;
 }
 
-
-function plantWorldTreesAt(pt, radius, opts = {}) {
-    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
-    if (!Array.isArray(window.worldTrees)) window.worldTrees = [];
-
-    const rad = Math.max(8, Number(radius) || 24);
-    const W = (typeof mapWidth === "number" ? mapWidth : 100) * (typeof CELL === "number" ? CELL : 24);
-    const H = (typeof mapHeight === "number" ? mapHeight : 100) * (typeof CELL === "number" ? CELL : 24);
-    const count = Math.max(1, Math.min(35, Math.round((rad * rad) / 140)));
-
-    const palette = (opts.kind === "pine")
-        ? ["#1e5226", "#286931", "#347d3b"]
-        : (opts.kind === "leafy")
-            ? ["#256127", "#337d31", "#45963b"]
-            : ["#235e28", "#2f7831", "#3d8f38", "#47993c"];
-
-    let added = 0;
-    let attempts = 0;
-    const maxAttempts = count * 6;
-
-    while (added < count && attempts < maxAttempts) {
-        attempts++;
-        const ang = Math.random() * Math.PI * 2;
-        const dist = Math.sqrt(Math.random()) * rad;
-        const x = pt.x + Math.cos(ang) * dist;
-        const y = pt.y + Math.sin(ang) * dist;
-
-        if (x < 6 || y < 6 || x > W - 6 || y > H - 6) continue;
-        if (isPointNearWaterOrBeach(x, y, 5)) continue;
-        if (typeof terrainBlockedAt === "function" && terrainBlockedAt({ x, y }, 3, "tree")) continue;
-
-        // Не сажаем вплотную поверх существующих деревьев
-        const tooClose = window.worldTrees.some(t => Math.hypot(t.x - x, t.y - y) < (t.r + 3.2));
-        if (tooClose) continue;
-
-        const r = 2.6 + Math.random() * 3.2;
-        const kind = opts.kind || (Math.random() < 0.35 ? "pine" : "leafy");
-        const col = palette[Math.floor(Math.random() * palette.length)];
-        window.worldTrees.push({ x, y, r, kind, col });
-        added++;
-    }
-
-    return added > 0;
-}
-
-function removeWorldTreesAt(pt, radius) {
-    if (!pt || !Array.isArray(window.worldTrees) || window.worldTrees.length === 0) return false;
-    const rad = Math.max(6, Number(radius) || 18);
-    const before = window.worldTrees.length;
-    window.worldTrees = window.worldTrees.filter(t => Math.hypot(t.x - pt.x, t.y - pt.y) > rad + (t.r || 3));
-    return window.worldTrees.length !== before;
-}
-
 function drawWorldTrees() {
     if (!Array.isArray(window.worldTrees) || window.worldTrees.length === 0) return;
     if (zoom < 0.28) return;
@@ -450,7 +307,36 @@ function drawWorldTrees() {
     ctx.restore();
 }
 
+function distRectToPoint(r, px, py) {
+    const dx = Math.max(r.x0 - px, 0, px - r.x1);
+    const dy = Math.max(r.y0 - py, 0, py - r.y1);
+    return Math.hypot(dx, dy);
+}
 
+function hitsWater(r) {
+    for (const s of terr) {
+        if (s.kind !== "water") continue;
+        const pad = s.r;
+        if (s.x1 < r.x0 - pad || s.x0 > r.x1 + pad || s.y1 < r.y0 - pad || s.y0 > r.y1 + pad) continue;
+        const p = s.pts;
+        if (p.length === 1) {
+            if (distRectToPoint(r, p[0].x, p[0].y) < s.r) return true;
+            continue;
+        }
+        for (let i = 0; i < p.length - 1; i++) {
+            const a = p[i], b = p[i + 1];
+            const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+            const steps = Math.max(1, Math.ceil(segLen / 5));
+            for (let k = 0; k <= steps; k++) {
+                const t = k / steps;
+                const px = a.x + (b.x - a.x) * t;
+                const py = a.y + (b.y - a.y) * t;
+                if (distRectToPoint(r, px, py) < s.r) return true;
+            }
+        }
+    }
+    return false;
+}
 
 function projectOutOfCircle(q, center, radius) {
     const dx = q.x - center.x;
@@ -462,6 +348,105 @@ function projectOutOfCircle(q, center, radius) {
     return { x: center.x + dx * k, y: center.y + dy * k };
 }
 
+function fillLandAt(pt, r) {
+    let changed = false;
+    const pushIfDistinct = (arr, q) => {
+        if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) return;
+        const last = arr[arr.length - 1];
+        if (!last || Math.hypot(q.x - last.x, q.y - last.y) >= 2.5) {
+            arr.push({ x: q.x, y: q.y });
+        }
+    };
+
+    for (let i = terr.length - 1; i >= 0; i--) {
+        const s = terr[i];
+        if (s.kind !== "water" && s.kind !== "sand" && s.kind !== "beach") continue;
+        const limit = Math.max(2, s.r + r);
+        if (s.x1 < pt.x - limit || s.x0 > pt.x + limit || s.y1 < pt.y - limit || s.y0 > pt.y + limit) continue;
+        const p = s.pts;
+        if (!p || p.length === 0) continue;
+
+        if (p.length === 1) {
+            if (Math.hypot(pt.x - p[0].x, pt.y - p[0].y) < limit) {
+                terr.splice(i, 1);
+                changed = true;
+            }
+            continue;
+        }
+
+        const chunks = [];
+        let cur = [];
+        const m = s.r + 8;
+        const pushChunk = arr => {
+            if (arr.length < 2) return;
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (const q of arr) {
+                x0 = Math.min(x0, q.x - m); y0 = Math.min(y0, q.y - m);
+                x1 = Math.max(x1, q.x + m); y1 = Math.max(y1, q.y + m);
+            }
+            chunks.push({ kind: s.kind, r: s.r, color: s.color, pts: arr, x0, y0, x1, y1 });
+        };
+
+        let touched = false;
+        for (let j = 0; j < p.length - 1; j++) {
+            const a = p[j];
+            const b = p[j + 1];
+            const da = Math.hypot(a.x - pt.x, a.y - pt.y);
+            const db = Math.hypot(b.x - pt.x, b.y - pt.y);
+            const aIn = da < limit;
+            const bIn = db < limit;
+            const segHit = distanceToSegment(pt, a, b) < limit;
+
+            if (!aIn && !bIn && !segHit) {
+                pushIfDistinct(cur, a);
+                if (j === p.length - 2) pushIfDistinct(cur, b);
+                continue;
+            }
+
+            touched = true;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const fx = a.x - pt.x;
+            const fy = a.y - pt.y;
+            const segLen2 = dx * dx + dy * dy || 1e-6;
+            const projB = Math.max(0, Math.min(1, (-fx * dx - fy * dy) / segLen2));
+            const closest = { x: a.x + dx * projB, y: a.y + dy * projB };
+            const edgePt = projectOutOfCircle(closest, pt, limit);
+
+            if (!aIn && bIn) {
+                pushIfDistinct(cur, a);
+                pushIfDistinct(cur, edgePt);
+                pushChunk(cur);
+                cur = [];
+            } else if (aIn && !bIn) {
+                if (cur.length > 0) {
+                    pushChunk(cur);
+                    cur = [];
+                }
+                pushIfDistinct(cur, edgePt);
+                pushIfDistinct(cur, b);
+            } else if (!aIn && !bIn && segHit) {
+                // Сегмент проходит касательно/через круг, но оба конца снаружи
+                pushIfDistinct(cur, a);
+                pushIfDistinct(cur, edgePt);
+                pushIfDistinct(cur, b);
+            } else {
+                // Оба конца внутри круга — рвём текущий фрагмент
+                if (cur.length > 0) {
+                    pushChunk(cur);
+                    cur = [];
+                }
+            }
+        }
+
+        if (touched) {
+            if (cur.length >= 2) pushChunk(cur);
+            terr.splice(i, 1, ...chunks);
+            changed = true;
+        }
+    }
+    return changed;
+}
 
 function terrainBlockedAt(pt, r, kind) {
     const pad = kind === "water" ? r : r * 0.5;
@@ -489,6 +474,24 @@ function terrainBlockedAt(pt, r, kind) {
     return false;
 }
 
+function eraseTerrain(point) {
+    for (let i = greens.length - 1; i >= 0; i--) {
+        const g = greens[i];
+        if (point.x >= g.x0 && point.x <= g.x1 && point.y >= g.y0 && point.y <= g.y1) {
+            greens.splice(i, 1);
+            return;
+        }
+    }
+    for (let i = terr.length - 1; i >= 0; i--) {
+        const s = terr[i], p = s.pts;
+        for (let j = 0; j < p.length; j++) {
+            const d = j < p.length - 1
+                ? distanceToSegment(point, p[j], p[j + 1])
+                : Math.hypot(point.x - p[j].x, point.y - p[j].y);
+            if (d < s.r) { terr.splice(i, 1); return; }
+        }
+    }
+}
 
 function makeGreen(rect, style) {
     const g = { x0: rect.x0, y0: rect.y0, x1: rect.x1, y1: rect.y1, style: style, trees: [] };
@@ -907,23 +910,13 @@ function generateWorld(biome) {
     const W = mapWidth * CELL;
     const H = mapHeight * CELL;
     terr = buildWorldTerrain(W, H, b, worldSeed, worldWaterLevel, worldRoughness, worldBeachLevel);
-    rasterizeStrokesToGrid(terr);
     window.worldTrees = buildWorldTrees(W, H, b, worldSeed, worldRoughness);
 }
 
-function distRectToPoint(r, px, py) {
-    const dx = Math.max(r.x0 - px, 0, px - r.x1);
-    const dy = Math.max(r.y0 - py, 0, py - r.y1);
-    return Math.hypot(dx, dy);
-}
-
 window.drawFilterOverlay = drawFilterOverlay;
+window.strokeTerr = strokeTerr;
+window.drawBeachDetails = drawBeachDetails;
 window.drawTerrain = drawTerrain;
-window.ensureTerrainGrid = ensureTerrainGrid;
-window.rasterizeStrokesToGrid = rasterizeStrokesToGrid;
-window.paintTerrainBrush = paintTerrainBrush;
-window.plantWorldTreesAt = plantWorldTreesAt;
-window.removeWorldTreesAt = removeWorldTreesAt;
 window.distRectToPoint = distRectToPoint;
 window.hitsWater = hitsWater;
 window.fillLandAt = fillLandAt;
@@ -938,20 +931,4 @@ window.makeTerrStroke = makeTerrStroke;
 window.buildWorldTerrain = buildWorldTerrain;
 window.renderWorldPreview = renderWorldPreview;
 window.generateWorld = generateWorld;
-export { drawFilterOverlay, ensureTerrainGrid, rasterizeStrokesToGrid, paintTerrainBrush, plantWorldTreesAt, removeWorldTreesAt, drawTerrain, distRectToPoint, hitsWater, fillLandAt, terrainBlockedAt, eraseTerrain, makeGreen, drawGreen, render, seededRng, hashSeedStr, makeTerrStroke, buildWorldTerrain, renderWorldPreview, generateWorld };
-
-
-window.plantWorldTreesAt = plantWorldTreesAt;
-window.removeWorldTreesAt = removeWorldTreesAt;
-window.paintTerrainAt = function(pt, radius, terrKey) {
-    const tObj = (typeof TERR === "object" && TERR && terrKey && TERR[terrKey]) ? TERR[terrKey] : null;
-    const rawKind = tObj ? tObj.kind : (terrKey || "water");
-    const r = Math.max(TERRAIN_CELL_SIZE * 0.5, Number(radius) || 16);
-    if (rawKind === "trees" || rawKind === "tree" || rawKind === "forest" || rawKind === "pine" || rawKind === "leafy") {
-        return plantWorldTreesAt(pt, r, { kind: (rawKind === "pine" || rawKind === "leafy") ? rawKind : undefined });
-    }
-    if (rawKind === "land" || rawKind === "grass" || rawKind === "green") {
-        return paintTerrainBrush(pt, r, "land");
-    }
-    return paintTerrainBrush(pt, r, rawKind);
-};
+export { drawFilterOverlay, strokeTerr, drawBeachDetails, drawTerrain, distRectToPoint, hitsWater, fillLandAt, terrainBlockedAt, eraseTerrain, makeGreen, drawGreen, render, seededRng, hashSeedStr, makeTerrStroke, buildWorldTerrain, renderWorldPreview, generateWorld };
