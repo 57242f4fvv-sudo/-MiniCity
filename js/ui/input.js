@@ -161,6 +161,18 @@ canvas.addEventListener("pointerdown", e => {
         return;
     }
 
+    if ((activeFilter === "power" || activeFilter === "electricity") && selectedTool !== "erase") {
+        drawingPowerLine = true;
+        startPowerLine(hoverWorld);
+        return;
+    }
+
+    if ((activeFilter === "waste" || activeFilter === "sewage" || activeFilter === "trash") && selectedTool !== "erase") {
+        drawingWastePipe = true;
+        startWastePipe(hoverWorld);
+        return;
+    }
+
     if (selectedTool === "resources" && resActionMode === "zone") {
         oreZoneStart = hoverWorld;
         updateOreZoneGhost(oreZoneStart);
@@ -325,6 +337,18 @@ canvas.addEventListener("pointermove", e => {
         return;
     }
 
+    if (drawingPowerLine && currentPowerLine) {
+        continuePowerLine(hoverWorld);
+        render();
+        return;
+    }
+
+    if (drawingWastePipe && currentWastePipe) {
+        continueWastePipe(hoverWorld);
+        render();
+        return;
+    }
+
     if (drawingRail && currentRail) {
         continueRail(hoverWorld);
         render();
@@ -461,6 +485,20 @@ function stopDrawing(e) {
         }
         currentPipe = null;
         drawingPipe = false;
+
+        if (currentPowerLine && currentPowerLine.points.length < 2) {
+            const idx = powerLines.indexOf(currentPowerLine);
+            if (idx !== -1) powerLines.splice(idx, 1);
+        }
+        currentPowerLine = null;
+        drawingPowerLine = false;
+
+        if (currentWastePipe && currentWastePipe.points.length < 2) {
+            const idx = wastePipes.indexOf(currentWastePipe);
+            if (idx !== -1) wastePipes.splice(idx, 1);
+        }
+        currentWastePipe = null;
+        drawingWastePipe = false;
 
         if (currentRail && currentRail.points.length < 2) {
             const idx = rails.indexOf(currentRail);
