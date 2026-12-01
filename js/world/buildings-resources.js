@@ -1,5 +1,5 @@
 // ======================================
-// Здания и объекты: форма, размещение, порт, трубы, зоны добычи, удаление.
+// Здания и объекты: форма, размещение, порт, трубы, провода, зоны добычи, удаление.
 // ======================================
 
 function normalizeRot(rot) {
@@ -14,27 +14,66 @@ function getRotatedDims(w, h, rot) {
     return (r % 2 === 1) ? { w: h, h: w } : { w, h };
 }
 
-function startPipe(pt) {
-    currentPipe = { points: [pt] };
-    pipes.push(currentPipe);
+function isWaterOverlayActive() {
+    return activeFilter === "pipes" || activeFilter === "water";
+}
+
+function isPowerOverlayActive() {
+    return activeFilter === "power" || activeFilter === "electricity";
+}
+
+function isWasteOverlayActive() {
+    return activeFilter === "waste" || activeFilter === "sewage" || activeFilter === "trash";
+}
+
+function startLineSegment(listKey, currentKey, pt) {
+    const seg = { points: [pt] };
+    state[currentKey] = seg;
+    state[listKey].push(seg);
     render();
 }
 
-function continuePipe(pt) {
-    if (!currentPipe) return;
-    const pts = currentPipe.points;
+function continueLineSegment(listKey, currentKey, pt, segCost = 6) {
+    const cur = state[currentKey];
+    if (!cur) return;
+    const pts = cur.points;
     const last = pts[pts.length - 1];
     if (Math.hypot(pt.x - last.x, pt.y - last.y) < 4) return;
-    const segCost = 6;
     if (budget < segCost) {
         showToast("Недостаточно средств ($" + segCost + ")");
-        currentPipe = null;
+        state[currentKey] = null;
         return;
     }
     budget -= segCost;
     pts.push(pt);
     updateSimBar();
     render();
+}
+
+function startPipe(pt) {
+    startLineSegment("pipes", "currentPipe", pt);
+}
+
+function continuePipe(pt) {
+    continueLineSegment("pipes", "currentPipe", pt, 6);
+}
+
+function startPowerLine(pt) {
+    if (!Array.isArray(state.powerLines)) state.powerLines = [];
+    startLineSegment("powerLines", "currentPowerLine", pt);
+}
+
+function continuePowerLine(pt) {
+    continueLineSegment("powerLines", "currentPowerLine", pt, 5);
+}
+
+function startWastePipe(pt) {
+    if (!Array.isArray(state.wastePipes)) state.wastePipes = [];
+    startLineSegment("wastePipes", "currentWastePipe", pt);
+}
+
+function continueWastePipe(pt) {
+    continueLineSegment("wastePipes", "currentWastePipe", pt, 6);
 }
 
 function pointTouchesRect(px, py, rect, pad) {
@@ -92,43 +131,44 @@ function pipesConnect(p1, p2, tol) {
     return false;
 }
 
-function computeWaterNetwork() {
-    const waterSources = [];
-    const connectedPipes = new Set();
+function computeUtilityNetwork(segmentsList, utilKind, contactKind) {
+    const segs = Array.isArray(segmentsList) ? segmentsList : [];
+    const sources = [];
+    const connectedSegments = new Set();
     const suppliedBuildings = new Set();
-    const pipeContacts = [];
+    const contacts = [];
 
     for (let idx = 0; idx < buildings.length; idx++) {
         const b = buildings[idx];
         const t = buildingTypes[b.type];
-        if (t && t.util === "water") {
-            waterSources.push({ idx, b, rect: buildingRect(b.x, b.y, b.type, b.rotated) });
+        if (t && t.util === utilKind) {
+            sources.push({ idx, b, rect: buildingRect(b.x, b.y, b.type, b.rotated) });
             suppliedBuildings.add(idx);
         }
     }
 
     const queue = [];
-    for (let pIdx = 0; pIdx < pipes.length; pIdx++) {
-        const pipe = pipes[pIdx];
-        let touchesPump = false;
-        for (const src of waterSources) {
-            if (pipeTouchesBuilding(pipe, src.b, 5)) {
-                touchesPump = true;
-                pipeContacts.push({ x: src.b.x, y: src.b.y, kind: "pump" });
+    for (let sIdx = 0; sIdx < segs.length; sIdx++) {
+        const seg = segs[sIdx];
+        let touchesSource = false;
+        for (const src of sources) {
+            if (pipeTouchesBuilding(seg, src.b, 5)) {
+                touchesSource = true;
+                contacts.push({ x: src.b.x, y: src.b.y, kind: contactKind });
             }
         }
-        if (touchesPump) {
-            connectedPipes.add(pIdx);
-            queue.push(pIdx);
+        if (touchesSource) {
+            connectedSegments.add(sIdx);
+            queue.push(sIdx);
         }
     }
 
     while (queue.length > 0) {
         const curIdx = queue.shift();
-        for (let nextIdx = 0; nextIdx < pipes.length; nextIdx++) {
-            if (connectedPipes.has(nextIdx)) continue;
-            if (pipesConnect(pipes[curIdx], pipes[nextIdx], 8)) {
-                connectedPipes.add(nextIdx);
+        for (let nextIdx = 0; nextIdx < segs.length; nextIdx++) {
+            if (connectedSegments.has(nextIdx)) continue;
+            if (pipesConnect(segs[curIdx], segs[nextIdx], 8)) {
+                connectedSegments.add(nextIdx);
                 queue.push(nextIdx);
             }
         }
@@ -136,29 +176,46 @@ function computeWaterNetwork() {
 
     for (let bIdx = 0; bIdx < buildings.length; bIdx++) {
         const b = buildings[bIdx];
-        for (const pIdx of connectedPipes) {
-            if (pipeTouchesBuilding(pipes[pIdx], b, 5)) {
+        for (const sIdx of connectedSegments) {
+            if (pipeTouchesBuilding(segs[sIdx], b, 5)) {
                 suppliedBuildings.add(bIdx);
-                pipeContacts.push({ x: b.x, y: b.y, kind: "building" });
+                contacts.push({ x: b.x, y: b.y, kind: "building" });
                 break;
             }
         }
     }
 
-    return { waterSources, connectedPipes, suppliedBuildings, pipeContacts };
+    return { sources, connectedSegments, suppliedBuildings, contacts };
 }
 
-function drawPipes() {
-    if (activeFilter !== "pipes" && activeFilter !== "water") return;
-    const net = computeWaterNetwork();
+function computeWaterNetwork() {
+    const net = computeUtilityNetwork(pipes, "water", "pump");
+    return {
+        waterSources: net.sources,
+        connectedPipes: net.connectedSegments,
+        suppliedBuildings: net.suppliedBuildings,
+        pipeContacts: net.contacts
+    };
+}
+
+function computePowerNetwork() {
+    return computeUtilityNetwork(powerLines, "power", "plant");
+}
+
+function computeWasteNetwork() {
+    return computeUtilityNetwork(wastePipes, "trash", "sewage");
+}
+
+function renderUtilitySegments(segmentsList, connectedSet, contacts, activeHex, idleHex, dashHex, contactSourceHex) {
+    const segs = Array.isArray(segmentsList) ? segmentsList : [];
     ctx.save();
-    for (let idx = 0; idx < pipes.length; idx++) {
-        const pipe = pipes[idx];
-        const p = pipe.points;
+    for (let idx = 0; idx < segs.length; idx++) {
+        const seg = segs[idx];
+        const p = seg.points;
         if (!p || p.length === 0) continue;
-        const hasWater = net.connectedPipes.has(idx);
-        ctx.strokeStyle = hasWater ? "#22c55e" : "#38bdf8";
-        ctx.fillStyle = hasWater ? "#22c55e" : "#38bdf8";
+        const isConnected = connectedSet.has(idx);
+        ctx.strokeStyle = isConnected ? "#22c55e" : activeHex;
+        ctx.fillStyle = isConnected ? "#22c55e" : activeHex;
         ctx.lineWidth = Math.max(4, 5 / zoom);
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -171,7 +228,7 @@ function drawPipes() {
         tracePath(p);
         ctx.stroke();
 
-        ctx.strokeStyle = hasWater ? "#dcfce7" : "#e0f2fe";
+        ctx.strokeStyle = isConnected ? "#dcfce7" : (dashHex || idleHex);
         ctx.lineWidth = Math.max(1.2, 1.5 / zoom);
         ctx.setLineDash([5, 5]);
         tracePath(p);
@@ -179,16 +236,31 @@ function drawPipes() {
         ctx.setLineDash([]);
     }
 
-    for (const c of net.pipeContacts) {
+    for (const c of contacts) {
         ctx.beginPath();
         ctx.arc(c.x, c.y, Math.max(4.5, 5 / zoom), 0, Math.PI * 2);
-        ctx.fillStyle = c.kind === "pump" ? "#38bdf8" : "#22c55e";
+        ctx.fillStyle = c.kind === "building" ? "#22c55e" : contactSourceHex;
         ctx.fill();
         ctx.lineWidth = Math.max(1.4, 1.6 / zoom);
         ctx.strokeStyle = "#ffffff";
         ctx.stroke();
     }
     ctx.restore();
+}
+
+function drawPipes() {
+    if (isWaterOverlayActive()) {
+        const net = computeWaterNetwork();
+        renderUtilitySegments(pipes, net.connectedPipes, net.pipeContacts, "#38bdf8", "#0284c7", "#e0f2fe", "#38bdf8");
+    }
+    if (isPowerOverlayActive()) {
+        const pNet = computePowerNetwork();
+        renderUtilitySegments(powerLines, pNet.connectedSegments, pNet.contacts, "#facc15", "#ca8a04", "#fef9c3", "#facc15");
+    }
+    if (isWasteOverlayActive()) {
+        const wNet = computeWasteNetwork();
+        renderUtilitySegments(wastePipes, wNet.connectedSegments, wNet.contacts, "#c08457", "#7c5233", "#ffedd5", "#c08457");
+    }
 }
 
 // Возвращает набор под-прямоугольников для точного хитбокса сложной формы внутри bounding rect r
@@ -199,10 +271,6 @@ function getShapeSubRects(r, shape, rot, pad = 0) {
 
     if (shape === "L") {
         const armX = 0.46, armY = 0.46;
-        // rot 0: левая вертикальная стойка + нижняя горизонтальная полка (вырез в правом верхнем углу!)
-        // rot 1: верхняя горизонтальная полка + правая вертикальная стойка (вырез в левом нижнем углу)
-        // rot 2: правая вертикальная стойка + верхняя горизонтальная полка (вырез в левом нижнем углу)
-        // rot 3: нижняя горизонтальная полка + левая вертикальная стойка (вырез в правом верхнем углу)
         if (d === 0) {
             return [
                 { x0, y0, x1: x0 + w * armX, y1 },
@@ -306,7 +374,6 @@ function shapesOverlap(rA, shapeA, rotA, rB, shapeB, rotB, pad = 1) {
     const sA = shapeA || "rect";
     const sB = shapeB || "rect";
 
-    // Если обе формы составные прямоугольные (L / U / cross), проверяем пары под-прямоугольников напрямую
     if ((sA === "L" || sA === "U" || sA === "cross") && (sB === "L" || sB === "U" || sB === "cross")) {
         const subsA = getShapeSubRects(rA, sA, rotA, pad);
         const subsB = getShapeSubRects(rB, sB, rotB, pad);
@@ -318,7 +385,6 @@ function shapesOverlap(rA, shapeA, rotA, rB, shapeB, rotB, pad = 1) {
         return false;
     }
 
-    // Если одна из форм L/U/cross, проверяем пересечение её под-прямоугольников с другой формой
     if (sA === "L" || sA === "U" || sA === "cross") {
         const subsA = getShapeSubRects(rA, sA, rotA, pad);
         for (const sub of subsA) {
@@ -334,7 +400,6 @@ function shapesOverlap(rA, shapeA, rotA, rB, shapeB, rotB, pad = 1) {
         return false;
     }
 
-    // Для круглых, ромбовидных, диагональных и прямоугольных форм делаем точную сетку сэмплирования внутри пересечения bbox
     const ix0 = Math.max(ax0, bx0), iy0 = Math.max(ay0, by0);
     const ix1 = Math.min(ax1, bx1), iy1 = Math.min(ay1, by1);
     if (ix0 >= ix1 || iy0 >= iy1) return false;
@@ -346,6 +411,20 @@ function shapesOverlap(rA, shapeA, rotA, rB, shapeB, rotB, pad = 1) {
         for (let j = 0; j <= stepsY; j++) {
             const py = iy0 + ((iy1 - iy0) * j) / stepsY;
             if (pointInShape(px, py, rA, sA, rotA, pad) && pointInShape(px, py, rB, sB, rotB, pad)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function eraseSegmentsAt(segmentsList, point) {
+    if (!Array.isArray(segmentsList)) return false;
+    for (let i = segmentsList.length - 1; i >= 0; i--) {
+        const p = segmentsList[i].points || [];
+        for (let j = 0; j < p.length - 1; j++) {
+            if (distanceToSegment(point, p[j], p[j + 1]) < 8) {
+                segmentsList.splice(i, 1);
                 return true;
             }
         }
@@ -430,17 +509,10 @@ function eraseAt(point) {
             return;
         }
     }
-    if (activeFilter === "pipes") {
-        for (let i = pipes.length - 1; i >= 0; i--) {
-            const p = pipes[i].points;
-            for (let j = 0; j < p.length - 1; j++) {
-                if (distanceToSegment(point, p[j], p[j + 1]) < 8) {
-                    pipes.splice(i, 1);
-                    return;
-                }
-            }
-        }
-    }
+    if (isWaterOverlayActive() && eraseSegmentsAt(pipes, point)) return;
+    if (isPowerOverlayActive() && eraseSegmentsAt(powerLines, point)) return;
+    if (isWasteOverlayActive() && eraseSegmentsAt(wastePipes, point)) return;
+
     for (let i = oreZones.length - 1; i >= 0; i--) {
         const z = oreZones[i];
         if (point.x >= z.x0 - 2 && point.x <= z.x1 + 2 &&
@@ -704,11 +776,9 @@ function rectIntersectsOreZone(r) {
     return false;
 }
 
-
 function nearRoad(r, maxDist) {
     const distLimit = typeof maxDist === "number" ? maxDist : (typeof CELL === "number" ? CELL : 16);
     if (!Array.isArray(roads) || roads.length === 0) return false;
-    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
 
     for (const road of roads) {
         const halfRoad = (roadSettings[road.type] ? roadSettings[road.type].width : 14) / 2;
@@ -716,7 +786,6 @@ function nearRoad(r, maxDist) {
         for (let i = 0; i < pts.length; i++) {
             const a = pts[i];
             const b = pts[i + 1] || a;
-            // Быстрый отсев по bbox с запасом
             const pad = distLimit + halfRoad + Math.max(r.x1 - r.x0, r.y1 - r.y0);
             if (Math.max(a.x, b.x) < r.x0 - pad || Math.min(a.x, b.x) > r.x1 + pad ||
                 Math.max(a.y, b.y) < r.y0 - pad || Math.min(a.y, b.y) > r.y1 + pad) continue;
@@ -949,15 +1018,24 @@ function drawPortEntity(x, y, kind, rotated, state) {
 
 window.normalizeRot = normalizeRot;
 window.getRotatedDims = getRotatedDims;
+window.isWaterOverlayActive = isWaterOverlayActive;
+window.isPowerOverlayActive = isPowerOverlayActive;
+window.isWasteOverlayActive = isWasteOverlayActive;
 window.pointInShape = pointInShape;
 window.shapesOverlap = shapesOverlap;
 window.startPipe = startPipe;
 window.continuePipe = continuePipe;
+window.startPowerLine = startPowerLine;
+window.continuePowerLine = continuePowerLine;
+window.startWastePipe = startWastePipe;
+window.continueWastePipe = continueWastePipe;
 window.pointTouchesRect = pointTouchesRect;
 window.segmentTouchesRect = segmentTouchesRect;
 window.pipeTouchesBuilding = pipeTouchesBuilding;
 window.pipesConnect = pipesConnect;
 window.computeWaterNetwork = computeWaterNetwork;
+window.computePowerNetwork = computePowerNetwork;
+window.computeWasteNetwork = computeWasteNetwork;
 window.drawPipes = drawPipes;
 window.eraseAt = eraseAt;
 window.eraseAlong = eraseAlong;
@@ -979,4 +1057,13 @@ window.drawBuilding = drawBuilding;
 window.canPlacePortEntity = canPlacePortEntity;
 window.shipRect = shipRect;
 window.drawPortEntity = drawPortEntity;
-export { normalizeRot, getRotatedDims, pointInShape, shapesOverlap, startPipe, continuePipe, pointTouchesRect, segmentTouchesRect, pipeTouchesBuilding, pipesConnect, computeWaterNetwork, drawPipes, eraseAt, eraseAlong, shapePath, typeArea, oreZoneArea, makeOreZone, findMatchingOreZone, drawOreZone, updateOreZoneGhost, buildingRect, hitsRoad, isResourceLinkedBuildingType, rectIntersectsOreZone, nearRoad, canPlace, updateGhost, drawBuilding, canPlacePortEntity, shipRect, drawPortEntity };
+export {
+    normalizeRot, getRotatedDims, isWaterOverlayActive, isPowerOverlayActive, isWasteOverlayActive,
+    pointInShape, shapesOverlap, startPipe, continuePipe, startPowerLine, continuePowerLine,
+    startWastePipe, continueWastePipe, pointTouchesRect, segmentTouchesRect, pipeTouchesBuilding,
+    pipesConnect, computeWaterNetwork, computePowerNetwork, computeWasteNetwork, drawPipes,
+    eraseAt, eraseAlong, shapePath, typeArea, oreZoneArea, makeOreZone, findMatchingOreZone,
+    drawOreZone, updateOreZoneGhost, buildingRect, hitsRoad, isResourceLinkedBuildingType,
+    rectIntersectsOreZone, nearRoad, canPlace, updateGhost, drawBuilding, canPlacePortEntity,
+    shipRect, drawPortEntity
+};
